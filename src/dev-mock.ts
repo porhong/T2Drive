@@ -1,0 +1,105 @@
+// A pretend engine for working on the interface in a browser. Never part of a release build.
+// Pick a screen in the address, for example: ?phase=signedOut or ?tab=settings&encryption=on
+import { emit } from '@tauri-apps/api/event';
+import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
+import type { ChatChoice, Phase, Settings, Status, Transfer } from './api';
+
+export function installMock() {
+  const query = new URLSearchParams(location.search);
+  const size = 33;
+  const modules = Array.from({ length: size * size }, (_, i) => ((i * 7919) % 13 < 6 ? '1' : '0')).join('');
+  const phases: Record<string, Phase> = {
+    needsApiKey: { name: 'needsApiKey' },
+    signedOut: { name: 'signedOut', qr: { size, modules } },
+    needsCode: { name: 'needsCode', phone: '+855 12 345 678' },
+    needsPassword: { name: 'needsPassword' },
+    connecting: { name: 'connecting' },
+    offline: { name: 'offline', message: 'Telegram could not be reached: no answer' },
+  };
+  const status: Status = {
+    phase: phases[query.get('phase') ?? ''] ?? { name: 'ready' },
+    user: { name: 'Sample Person', username: 'sample' },
+    drive:
+      query.get('drive') === 'off'
+        ? { state: 'unmounted', letter: null, error: null }
+        : { state: 'mounted', letter: 'T', error: null },
+    sync: { activity: null, lastAt: Date.now(), error: null },
+    unsaved: false,
+    encryption: (query.get('encryption') as Status['encryption']) ?? 'none',
+    stats: { files: 1284, folders: 96, bytes: 187_432_000_000 },
+    removedFolders: [{ id: 'c1', name: 'Old projects' }],
+    settings: {
+      letter: 'T',
+      autoMount: true,
+      diskCache: false,
+      diskCacheGb: 10,
+      previewCacheMb: 512,
+      folderChannels: true,
+      importEveryMinutes: 30,
+    },
+    winfsp: query.get('winfsp') !== 'no',
+    freeLetters: ['E', 'F', 'T', 'X'],
+    previewBytes: 48_000_000,
+  };
+  const transfers: Transfer[] =
+    query.get('transfers') === 'none'
+      ? []
+      : [
+          { id: 1, name: 'Family trip to Kampot 2026.mp4', direction: 'upload', done: 734e6, total: 1.9e9 },
+          { id: 2, name: 'Scans.zip', direction: 'upload', done: 12e6, total: 96e6 },
+          { id: 3, name: 'Thesis final.pdf', direction: 'download', done: 9e6, total: 14e6 },
+        ];
+  const chats: ChatChoice[] = [
+    { id: 'me', title: 'Saved Messages', kind: 'saved', mine: true, selected: true },
+    { id: 'c2', title: 'Design references', kind: 'channel', mine: false, selected: false },
+    { id: 'g3', title: 'Family', kind: 'group', mine: false, selected: false },
+  ];
+  let logBytes = 184_000;
+  const changed = () => void emit('status', structuredClone(status));
+
+  mockWindows('main');
+  const tab = query.get('tab');
+  if (tab) setTimeout(() => document.getElementById(`tab-${tab}`)?.click(), 300);
+  mockIPC(
+    (command, args) => {
+      switch (command) {
+        case 'status':
+          return status;
+        case 'transfers':
+          return transfers;
+        case 'chats':
+          return chats;
+        case 'autostart':
+          return false;
+        case 'log_size':
+          return logBytes;
+        case 'clear_log':
+          logBytes = 0;
+          return undefined;
+        case 'erase':
+          if (query.has('unsaved') && !(args as { force: boolean }).force) {
+            throw { code: 'invalid', message: '2 files are still waiting to be uploaded.' };
+          }
+          status.phase = { name: 'needsApiKey' };
+          return changed();
+        case 'mount':
+          status.drive = { state: 'mounted', letter: status.settings.letter, error: null };
+          return changed();
+        case 'unmount':
+          status.drive = { state: 'unmounted', letter: null, error: null };
+          return changed();
+        case 'update_settings':
+          status.settings = (args as { settings: Settings }).settings;
+          return changed();
+        case 'unlock':
+          throw { code: 'wrongPassword', message: 'That encryption password is not correct.' };
+        case 'enable_encryption':
+          status.encryption = 'on';
+          return changed();
+        default:
+          return undefined;
+      }
+    },
+    { shouldMockEvents: true },
+  );
+}

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-clear-previews"
+description = "Enables the clear_previews command without any pre-configured scope."
+commands.allow = ["clear_previews"]
+
+[[permission]]
+identifier = "deny-clear-previews"
+description = "Denies the clear_previews command without any pre-configured scope."
+commands.deny = ["clear_previews"]

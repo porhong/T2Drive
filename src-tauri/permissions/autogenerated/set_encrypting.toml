@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-encrypting"
+description = "Enables the set_encrypting command without any pre-configured scope."
+commands.allow = ["set_encrypting"]
+
+[[permission]]
+identifier = "deny-set-encrypting"
+description = "Denies the set_encrypting command without any pre-configured scope."
+commands.deny = ["set_encrypting"]

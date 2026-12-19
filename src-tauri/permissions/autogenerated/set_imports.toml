@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-imports"
+description = "Enables the set_imports command without any pre-configured scope."
+commands.allow = ["set_imports"]
+
+[[permission]]
+identifier = "deny-set-imports"
+description = "Denies the set_imports command without any pre-configured scope."
+commands.deny = ["set_imports"]

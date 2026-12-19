@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-install-winfsp"
+description = "Enables the install_winfsp command without any pre-configured scope."
+commands.allow = ["install_winfsp"]
+
+[[permission]]
+identifier = "deny-install-winfsp"
+description = "Denies the install_winfsp command without any pre-configured scope."
+commands.deny = ["install_winfsp"]
