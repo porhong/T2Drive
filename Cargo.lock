@@ -3905,7 +3905,7 @@ dependencies = [
 
 [[package]]
 name = "t2drive"
-version = "0.1.1"
+version = "0.2.1"
 dependencies = [
  "log",
  "serde",
@@ -3924,7 +3924,7 @@ dependencies = [
 
 [[package]]
 name = "t2drive-core"
-version = "0.1.1"
+version = "0.2.1"
 dependencies = [
  "aes-gcm",
  "argon2",

@@ -29,7 +29,7 @@ use tokio::{net::TcpListener, sync::Semaphore, task::JoinHandle};
 
 use crate::{
     Error, Result, crypto,
-    folders::Folders,
+    folders::{self, Folders},
     index::{Index, Node, NodeKind, Part},
     names,
     reader::{FileReader, SharedKey},
@@ -94,8 +94,11 @@ impl Drive {
     }
 
     async fn remove(&self, path: &str) -> Result<()> {
-        let parts = self.index.update(|t| t.remove(path))?;
-        self.folders.detach(path)?;
+        let parts = self.index.update(|t| {
+            let parts = t.remove(path)?;
+            folders::removed(t, path);
+            Ok(parts)
+        })?;
         self.discard(parts).await;
         Ok(())
     }
@@ -126,10 +129,23 @@ async fn discard_unused(index: &Index, remote: &dyn Remote, parts: Vec<Part>) {
         }
     }
     for (chat, ids) in groups {
-        if let Err(e) = remote.delete(chat.as_ref(), &ids).await {
-            tracing::warn!("Old messages could not be deleted: {e}");
+        for batch in ids.chunks(100) {
+            if let Err(e) = delete_uploads(remote, chat.as_ref(), batch).await {
+                tracing::warn!("Old messages could not be deleted: {e}");
+            }
         }
     }
+}
+
+/// Deletes the messages T2Drive uploaded. What the user posted in a channel stays there.
+async fn delete_uploads(remote: &dyn Remote, chat: Option<&ChatRef>, ids: &[i32]) -> Result<()> {
+    let mut ids = ids.to_vec();
+    // Only T2Drive posts in the main channel.
+    if chat.is_some() {
+        let ours = remote.uploaded_by_app(chat, &ids).await?;
+        ids = ids.into_iter().zip(ours).filter(|(_, ours)| *ours).map(|(id, _)| id).collect();
+    }
+    if ids.is_empty() { Ok(()) } else { remote.delete(chat, &ids).await }
 }
 
 fn has_preview(name: &str) -> bool {
@@ -148,7 +164,8 @@ impl DriveFs {
 
 fn path_of(path: &DavPath) -> FsResult<String> {
     let text = std::str::from_utf8(path.as_bytes()).map_err(|_| FsError::Forbidden)?;
-    Ok(names::normalize(text))
+    let path = names::normalize(text);
+    if names::within(&path, names::HIDDEN_ROOT) { Err(FsError::Forbidden) } else { Ok(path) }
 }
 
 impl From<Error> for FsError {
@@ -204,6 +221,8 @@ impl DavFileSystem for DriveFs {
             }
             let nodes: Vec<Node> =
                 self.0.index.read(|t| t.list(&path).into_iter().cloned().collect());
+            let nodes: Vec<Node> =
+                nodes.into_iter().filter(|n| n.path != names::HIDDEN_ROOT).collect();
             self.0.warm(&nodes);
             let entries = nodes.into_iter().map(|n| Ok(Box::new(Entry(n)) as Box<dyn DavDirEntry>));
             Ok(Box::pin(futures_util::stream::iter(entries)) as FsStream<_>)
@@ -249,9 +268,18 @@ impl DavFileSystem for DriveFs {
     fn rename<'a>(&'a self, from: &'a DavPath, to: &'a DavPath) -> FsFuture<'a, ()> {
         Box::pin(async move {
             let (from, to) = (path_of(from)?, path_of(to)?);
-            let replaced = self.0.index.update(|t| t.rename(&from, &to, true))?;
+            let (replaced, renamed) = self.0.index.update(|t| {
+                let replaces = names::key(&from) != names::key(&to) && t.get(&to).is_some();
+                let replaced = t.rename(&from, &to, true)?;
+                if replaces {
+                    folders::removed(t, &to);
+                }
+                Ok((replaced, folders::moved(t, &from, &to)))
+            })?;
             self.0.discard_later(replaced);
-            self.0.folders.renamed(&from, &to).await?;
+            if let Some(folder) = renamed {
+                self.0.folders.rename_channel(&folder).await;
+            }
             Ok(())
         })
     }

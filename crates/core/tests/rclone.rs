@@ -13,6 +13,7 @@ use t2drive_core::{
     cache::DiskCache,
     config::Store,
     mount::{remote_env, waiting_uploads},
+    remote::Remote,
     testing::FakeTelegram,
     transfers::Transfers,
     workspace::{Workspace, WorkspaceOptions},
@@ -132,4 +133,40 @@ fn files_waiting_in_rclones_cache_are_counted() {
     server.wait().unwrap();
     assert!(read && written);
     assert_eq!(waiting_uploads(&cache), 1, "only the file that was not sent");
+}
+
+/// What Explorer does when a channel folder is dragged into another folder.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs the rclone binary"]
+async fn rclone_moves_a_channel_folder_without_uploading_it_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let tg = Arc::new(FakeTelegram::default());
+    let space = Workspace::open(WorkspaceOptions {
+        remote: tg.clone(),
+        store: Arc::new(Store::open(dir.path())),
+        index_file: dir.path().join("index.json"),
+        previews: Arc::new(DiskCache::open(dir.path().join("previews"), 0)),
+        transfers: Transfers::default(),
+        folder_channels: Arc::new(AtomicBool::new(true)),
+        main_channel_lost: false,
+    })
+    .await
+    .unwrap();
+    let chat = tg.create_channel("ACC").await.unwrap();
+    tg.post(Some(&chat), "one.jpg", "", b"one");
+    space.folders.channels(true).await.unwrap();
+    space.folders.choose(&[chat.key()], &[]).await.unwrap();
+    space.refresh_folders().await.unwrap();
+
+    let cache = dir.path().join("cache");
+    rclone(&space, &cache, &["mkdir", "T2DRIVE:Work/Clients"]);
+    rclone(&space, &cache, &["moveto", "T2DRIVE:ACC", "T2DRIVE:Work/Clients/ACC"]);
+    tg.post(Some(&chat), "two.jpg", "", b"two");
+    space.refresh_folders().await.unwrap();
+    let files = rclone(&space, &cache, &["lsf", "-R", "--files-only", "T2DRIVE:"]);
+    assert_eq!(
+        files.split_whitespace().collect::<Vec<_>>(),
+        ["Work/Clients/ACC/one.jpg", "Work/Clients/ACC/two.jpg"]
+    );
+    assert_eq!(tg.messages(Some(&chat)).len(), 2);
 }

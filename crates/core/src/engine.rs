@@ -1,6 +1,7 @@
 //! The running app without its window: signing in, mounting, syncing and settings.
 
 use std::{
+    collections::HashSet,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -22,12 +23,13 @@ use crate::{
     Error, Result,
     cache::DiskCache,
     config::{Account, ApiKey, Settings, Store},
+    folders::ChannelChoice,
     index::{ImportChat, Index, Stats},
     mount::{self, Mount, MountOptions},
     now_ms,
-    remote::{ChatKind, Remote},
+    remote::{ChatKind, ChatRef, Remote},
     telegram::{SignIn, Telegram, User},
-    transfers::{Transfer, Transfers},
+    transfers::{Direction, Transfer, Transfers},
     workspace::{Encryption, Workspace, WorkspaceOptions},
 };
 
@@ -113,12 +115,6 @@ pub struct SyncStatus {
 }
 
 #[derive(Clone, Debug, Serialize)]
-pub struct RemovedFolder {
-    pub id: String,
-    pub name: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
     pub phase: Phase,
@@ -128,7 +124,6 @@ pub struct Status {
     pub unsaved: bool,
     pub encryption: Encryption,
     pub stats: Stats,
-    pub removed_folders: Vec<RemovedFolder>,
     pub settings: Settings,
     pub winfsp: bool,
     pub free_letters: Vec<char>,
@@ -240,15 +235,8 @@ impl Engine {
 
     pub fn status(&self) -> Status {
         let active = self.active.read().clone();
-        let (stats, removed_folders) = active.as_ref().map_or_else(Default::default, |a| {
-            a.space.index.read(|t| {
-                let removed = t.meta.folders.values().filter(|f| f.detached);
-                let removed = removed
-                    .map(|f| RemovedFolder { id: f.chat.key(), name: f.title.clone() })
-                    .collect();
-                (t.stats(), removed)
-            })
-        });
+        let stats =
+            active.as_ref().map_or_else(Stats::default, |a| a.space.index.read(|t| t.stats()));
         Status {
             phase: self.phase.lock().clone(),
             user: active.as_ref().map(|a| a.user.clone()),
@@ -257,7 +245,6 @@ impl Engine {
             unsaved: active.as_ref().is_some_and(|a| a.space.has_changes()),
             encryption: active.as_ref().map_or(Encryption::None, |a| a.space.encryption()),
             stats,
-            removed_folders,
             settings: self.store.settings(),
             winfsp: mount::winfsp_installed(),
             free_letters: mount::free_letters(),
@@ -744,47 +731,56 @@ impl Engine {
 
     // ---- Imports and folders ----
 
-    pub async fn chats(&self) -> Result<Vec<ChatChoice>> {
+    /// `fetch` works as in [`Self::channels`].
+    pub async fn chats(&self, fetch: bool) -> Result<Vec<ChatChoice>> {
         let active = self.active()?;
-        let chats = self.client()?.list_chats().await?;
+        let chats = self.client()?.list_chats(fetch).await?;
         Ok(active.space.index.read(|t| {
-            chats
+            let choice = |chat: &ChatRef, title: String, kind, mine| {
+                let id = chat.key();
+                let selected = t.meta.imports.get(&id).is_some_and(|i| i.enabled);
+                ChatChoice { id, title, kind, mine, selected }
+            };
+            let listed: HashSet<String> = chats.iter().map(|c| c.chat.key()).collect();
+            let chosen = t.meta.imports.values().filter(|i| i.enabled);
+            let unlisted = chosen
+                .filter(|i| !listed.contains(&i.chat.key()))
+                .map(|i| choice(&i.chat, i.title.clone(), i.kind, false));
+            let mut out: Vec<ChatChoice> = chats
                 .into_iter()
-                .filter(|c| !t.meta.folders.contains_key(&c.chat.key()))
-                .map(|c| {
-                    let id = c.chat.key();
-                    let selected = t.meta.imports.get(&id).is_some_and(|i| i.enabled);
-                    ChatChoice { id, title: c.title, kind: c.kind, mine: c.mine, selected }
-                })
-                .collect()
+                .map(|c| (c.folder, choice(&c.chat, c.title, c.kind, c.mine)))
+                // The user's own private channels are chosen as folders instead.
+                .filter(|(folder, choice)| !folder || choice.selected)
+                .map(|(_, choice)| choice)
+                .collect();
+            out.extend(unlisted);
+            out
         }))
     }
 
     /// Imports from exactly these chats from now on. Files already imported stay.
     pub async fn set_imports(&self, ids: Vec<String>) -> Result<()> {
         let active = self.active()?;
-        let chats = self.client()?.list_chats().await?;
+        // Everything that can be chosen was listed before or is already in the index.
+        let chats = self.client()?.list_chats(false).await?;
         active.space.index.update(|t| {
             let now = now_ms();
             for import in t.meta.imports.values_mut() {
-                if import.enabled && !ids.contains(&import.chat.key()) {
-                    import.enabled = false;
+                let wanted = ids.contains(&import.chat.key());
+                if import.enabled != wanted {
+                    import.enabled = wanted;
                     import.touched = now;
                 }
             }
             for chat in chats.into_iter().filter(|c| ids.contains(&c.chat.key())) {
-                let import = t.meta.imports.entry(chat.chat.key()).or_insert(ImportChat {
+                t.meta.imports.entry(chat.chat.key()).or_insert(ImportChat {
                     chat: chat.chat,
                     title: chat.title,
                     kind: chat.kind,
-                    enabled: false,
+                    enabled: true,
                     last_id: 0,
                     touched: now,
                 });
-                if !import.enabled {
-                    import.enabled = true;
-                    import.touched = now;
-                }
             }
             Ok(())
         })?;
@@ -792,8 +788,20 @@ impl Engine {
         Ok(())
     }
 
-    pub fn restore_folder(&self, id: &str) -> Result<()> {
-        self.active()?.space.folders.restore(id)?;
+    /// With `fetch`, also looks in Telegram for new ones. That can take minutes.
+    pub async fn channels(&self, fetch: bool) -> Result<Vec<ChannelChoice>> {
+        self.active()?.space.folders.channels(fetch).await
+    }
+
+    /// Puts some channels on the drive and takes others off.
+    pub async fn choose_channels(&self, show: &[String], hide: &[String]) -> Result<()> {
+        let active = self.active()?;
+        if self.transfers.list().iter().any(|t| t.direction == Direction::Upload) {
+            return Err(Error::Invalid("Wait until the current uploads are done.".into()));
+        }
+        // They would be uploaded into a folder that is no longer there.
+        self.check_waiting_uploads()?;
+        active.space.folders.choose(show, hide).await?;
         self.sync_now();
         Ok(())
     }

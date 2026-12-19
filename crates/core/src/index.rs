@@ -20,7 +20,8 @@ use crate::{
     remote::{ChatKind, ChatRef, MessageRef},
 };
 
-const FORMAT: u32 = 1;
+/// 2 added folders taken off the drive, which older versions would show and could delete.
+const FORMAT: u32 = 2;
 const TOMBSTONE_TTL_MS: i64 = 90 * 24 * 3600 * 1000;
 
 /// One Telegram message holding a slice of a file.
@@ -32,7 +33,8 @@ pub struct Part {
     pub msg: i32,
     /// Size of the original (unencrypted) bytes.
     pub size: u64,
-    /// False for files imported from chats: T2Drive never deletes those messages.
+    /// False for files imported from chats: T2Drive never touches those messages. In its own
+    /// channels it deletes only what it uploaded.
     pub owned: bool,
     /// Per-file salt when the part is encrypted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -104,7 +106,7 @@ pub struct ImportChat {
     pub touched: i64,
 }
 
-/// A top-level folder backed by its own private channel.
+/// A folder, at any depth, backed by its own private channel.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderChannel {
@@ -112,7 +114,7 @@ pub struct FolderChannel {
     pub title: String,
     pub chat: ChatRef,
     pub last_id: i32,
-    /// The folder was removed from the drive but the channel was kept.
+    /// The folder is not on the drive. If the user hid it, its files wait in `HIDDEN_ROOT`.
     pub detached: bool,
     pub touched: i64,
 }
@@ -197,7 +199,8 @@ impl Tree {
     }
 
     pub fn stats(&self) -> Stats {
-        self.iter().fold(Stats::default(), |mut s, n| {
+        let shown = self.iter().filter(|n| !n.path.starts_with(names::HIDDEN_ROOT));
+        shown.fold(Stats::default(), |mut s, n| {
             if n.is_dir() {
                 s.folders += 1;
             } else {
@@ -316,6 +319,34 @@ impl Tree {
         Ok(replaced)
     }
 
+    /// Moves everything in `from` into `to`, except the folders in `keep`.
+    pub fn merge_into(&mut self, from: &str, to: &str, keep: &[String]) -> Result<()> {
+        let holds_kept = |dir: &str| keep.iter().any(|k| names::within(k, dir));
+        if self.get(to).is_none() && !holds_kept(from) {
+            self.mkdir_all(parent(to))?;
+            return self.rename(from, to, false).map(drop);
+        }
+        self.mkdir_all(to)?;
+        let children: Vec<Node> = self.list(from).into_iter().cloned().collect();
+        for child in children {
+            if keep.iter().any(|k| key(k) == key(&child.path)) {
+                continue;
+            }
+            let target = join(to, child.name());
+            let both = self.get(&target).is_some_and(Node::is_dir);
+            if child.is_dir() && (both || holds_kept(&child.path)) {
+                self.merge_into(&child.path, &target, keep)?;
+            } else {
+                let target = self.free_path(&target);
+                self.rename(&child.path, &target, false)?;
+            }
+        }
+        if self.list(from).is_empty() {
+            self.remove(from)?;
+        }
+        Ok(())
+    }
+
     fn prepare_target(&mut self, from: &str, to: &str, overwrite: bool) -> Result<Vec<Part>> {
         self.require(from)?;
         if key(from) == "/" || key(to) == "/" {
@@ -360,12 +391,6 @@ impl Tree {
             .map(|n| n.path.clone())
             .collect();
         lost.iter().try_for_each(|path| self.remove(path).map(drop))
-    }
-
-    pub fn clear_tombstones(&mut self, path: &str) {
-        let k = key(path);
-        let prefix = format!("{k}/");
-        self.meta.tombstones.retain(|t, _| *t != k && !t.starts_with(&prefix));
     }
 
     pub fn snapshot(&self) -> Snapshot {
@@ -771,6 +796,34 @@ mod tests {
         std::fs::write(&file, b"{ broken").unwrap();
         let reopened = Index::open(file);
         assert!(reopened.read(|t| t.get("/first").is_some()));
+    }
+
+    #[test]
+    fn drives_from_the_first_version_still_open() {
+        let mut old = tree(&[("/a/x.txt", 1)]).snapshot();
+        old.format = 1;
+        let old: Snapshot = serde_json::from_slice(&serde_json::to_vec(&old).unwrap()).unwrap();
+        assert_eq!(paths(&Tree::from_snapshot(old).unwrap()), ["/a", "/a/x.txt"]);
+    }
+
+    #[test]
+    fn merging_folders_keeps_both_files_and_leaves_kept_folders() {
+        let mut t = tree(&[
+            ("/from/same/a.txt", 1),
+            ("/from/b.txt", 2),
+            ("/from/deep/kept/c.txt", 3),
+            ("/from/deep/d.txt", 4),
+            ("/to/same/a.txt", 5),
+        ]);
+        t.merge_into("/from", "/to", &["/from/deep/kept".into()]).unwrap();
+        let files = |t: &Tree| -> Vec<String> {
+            paths(t).into_iter().filter(|p| p.ends_with(".txt")).collect()
+        };
+        let moved = ["/to/b.txt", "/to/deep/d.txt", "/to/same/a (2).txt", "/to/same/a.txt"];
+        assert_eq!(files(&t)[0], "/from/deep/kept/c.txt");
+        assert_eq!(files(&t)[1..], moved);
+        t.merge_into("/from", "/new/place", &[]).unwrap();
+        assert!(t.get("/from").is_none() && t.get("/new/place/deep/kept/c.txt").is_some());
     }
 
     #[test]

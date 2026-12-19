@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { api, follow, type Status, type Transfer } from './api';
 import { Bay } from './Bay';
+import { ChannelsTab, ImportTab } from './chats';
 import { ClearData } from './ClearData';
 import { SignIn } from './SignIn';
-import { ActivityTab, EncryptionTab, ImportTab, SettingsTab } from './tabs';
+import { ActivityTab, EncryptionTab, SettingsTab } from './tabs';
 
 const TABS = [
   { id: 'activity', label: 'Activity' },
+  { id: 'channels', label: 'Channels' },
   { id: 'import', label: 'Import' },
   { id: 'encryption', label: 'Encryption' },
   { id: 'settings', label: 'Settings' },
@@ -68,6 +70,7 @@ export function App() {
       </div>
       <main id="panel" role="tabpanel" aria-labelledby={`tab-${tab}`} key={tab} className="panel">
         {tab === 'activity' && <ActivityTab status={status} transfers={transfers} />}
+        {tab === 'channels' && <ChannelsTab status={status} uploading={uploading} />}
         {tab === 'import' && <ImportTab status={status} />}
         {tab === 'encryption' && <EncryptionTab status={status} />}
         {tab === 'settings' && <SettingsTab status={status} uploading={uploading} />}

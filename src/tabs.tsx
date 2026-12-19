@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, type ChatChoice, type Settings, type Status, type Transfer } from './api';
+import { api, type Settings, type Status, type Transfer } from './api';
 import { ClearData } from './ClearData';
 import { count, ErrorText, Field, Form, formatBytes, Row, Section, Switch, useAction } from './ui';
 
@@ -22,7 +22,7 @@ function TransferItem({ transfer }: { transfer: Transfer }) {
 }
 
 export function ActivityTab({ status, transfers }: { status: Status; transfers: Transfer[] }) {
-  const { sync, unsaved, removedFolders } = status;
+  const { sync, unsaved } = status;
   const { busy, error, run } = useAction();
   const uploads = transfers.filter((t) => t.direction === 'upload');
   const downloads = transfers.filter((t) => t.direction === 'download');
@@ -69,107 +69,7 @@ export function ActivityTab({ status, transfers }: { status: Status; transfers: 
         </Row>
         <ErrorText>{error ?? sync.error}</ErrorText>
       </Section>
-      {removedFolders.length > 0 && (
-        <Section title="Removed folders">
-          <p className="hint">
-            You deleted these folders from the drive. Their channels are still in Telegram, and new
-            files posted there can be shown again.
-          </p>
-          <ul className="list">
-            {removedFolders.map((f) => (
-              <li key={f.id}>
-                <Row label={f.name}>
-                  <button disabled={busy} onClick={() => run(() => api.restoreFolder(f.id))}>
-                    Restore
-                  </button>
-                </Row>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
     </>
-  );
-}
-
-// ---- Imports ----
-
-const KIND = { saved: 'Your own notes', channel: 'Channel', group: 'Group' };
-
-export function ImportTab({ status }: { status: Status }) {
-  const [chats, setChats] = useState<ChatChoice[] | null>(null);
-  const [selected, setSelected] = useState(new Set<string>());
-  const [search, setSearch] = useState('');
-  const [saved, setSaved] = useState(false);
-  const { busy, error, run } = useAction();
-
-  useEffect(() => {
-    void run(async () => {
-      const all = await api.chats();
-      setChats(all);
-      setSelected(new Set(all.filter((c) => c.selected).map((c) => c.id)));
-    });
-  }, [run]);
-
-  const toggle = (id: string) => {
-    setSaved(false);
-    setSelected((old) => {
-      const next = new Set(old);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
-  };
-  const wanted = search.trim().toLocaleLowerCase();
-  const shown = chats?.filter((c) => c.title.toLocaleLowerCase().includes(wanted)) ?? [];
-  const minutes = status.settings.importEveryMinutes;
-
-  return (
-    <Section title="Import from chats">
-      <p>
-        Files already in Telegram can appear on your drive in the Telegram folder, sorted by type.
-        Nothing is copied or uploaded again, and deleting them from the drive leaves the chat alone.
-      </p>
-      <label className="search">
-        <span>Find a chat</span>
-        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} />
-      </label>
-      {chats === null ? (
-        <p className="hint" role="status">
-          {error ? '' : 'Loading your chats'}
-        </p>
-      ) : shown.length === 0 ? (
-        <p className="hint">No chat matches that name.</p>
-      ) : (
-        <ul className="chats">
-          {shown.map((chat) => (
-            <li key={chat.id}>
-              <label>
-                <input type="checkbox" checked={selected.has(chat.id)} onChange={() => toggle(chat.id)} />
-                <span>{chat.title}</span>
-                <span className="hint">{KIND[chat.kind]}</span>
-              </label>
-            </li>
-          ))}
-        </ul>
-      )}
-      <ErrorText>{error}</ErrorText>
-      <div className="actions">
-        <button
-          className="primary"
-          disabled={busy || chats === null}
-          onClick={async () => setSaved(await run(() => api.setImports([...selected])))}
-        >
-          {busy && chats ? 'Saving' : 'Import selected chats'}
-        </button>
-        <span className="hint" role="status">
-          {saved
-            ? 'Import started. New files appear in the Telegram folder.'
-            : minutes
-              ? `Checks for new files every ${minutes} minutes.`
-              : 'Checks for new files when you choose Sync now.'}
-        </span>
-      </div>
-    </Section>
   );
 }
 
@@ -366,8 +266,8 @@ export function SettingsTab({ status, uploading }: { status: Status; uploading: 
       </Section>
       <Section title="Telegram">
         <Switch
-          label="Give each main folder its own channel"
-          hint="Files you post in that channel from your phone appear in the folder. Private channels you create show up as folders too."
+          label="Give each new main folder its own channel"
+          hint="Files you post in that channel from your phone appear in the folder."
           checked={settings.folderChannels}
           disabled={busy}
           onChange={(folderChannels) => save({ folderChannels })}

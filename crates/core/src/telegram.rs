@@ -1,7 +1,9 @@
 //! The real [`Remote`]: a Telegram user session over MTProto.
 
 use std::{
+    collections::HashMap,
     num::{NonZeroU32, NonZeroUsize},
+    ops::ControlFlow,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -20,7 +22,9 @@ use grammers_client::{
     peer::Peer,
     tl,
 };
-use grammers_mtsender::{AutoSleep, ConnectionParams, SenderPool, SenderPoolHandle};
+use grammers_mtsender::{
+    AutoSleep, ConnectionParams, RetryContext, RetryPolicy, SenderPool, SenderPoolHandle,
+};
 use grammers_session::{
     Session, SessionData,
     storages::MemorySession,
@@ -40,16 +44,18 @@ use crate::{
     Error, Result,
     config::ApiKey,
     remote::{
-        CHUNK, ChannelInfo, ChatInfo, ChatKind, ChatRef, MediaItem, MediaPage, MessageRef, Remote,
-        UploadedFile,
+        CHUNK, ChannelInfo, ChannelState, ChatInfo, ChatKind, ChatRef, MediaItem, MediaPage,
+        MessageRef, Remote, UploadedFile,
     },
-    upload::INDEX_NAME,
+    upload::{CAPTION_PREFIX, INDEX_NAME},
 };
 
 const MAIN_TITLE: &str = "T2Drive";
 /// Identifies the main channel on other computers. Changing it would orphan existing drives.
 const MAIN_MARK: &str = "#t2drive-v1";
 const PAGE: usize = 200;
+/// Opening a tab again should not read the whole chat list again.
+const LIST_TTL: Duration = Duration::from_secs(60);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(90);
 /// Telegram's file references expire, so cached messages are refreshed well before that.
 const MEDIA_TTL: Duration = Duration::from_secs(30 * 60);
@@ -102,6 +108,23 @@ pub enum SignIn {
     PasswordNeeded(PasswordToken),
 }
 
+/// Waits when Telegram asks to, and says so: otherwise a long wait looks like a hang.
+struct Patient(AutoSleep);
+
+impl RetryPolicy for Patient {
+    fn should_retry(&self, ctx: &RetryContext) -> ControlFlow<(), Duration> {
+        let flow = self.0.should_retry(ctx);
+        if let ControlFlow::Continue(pause) = flow {
+            tracing::warn!(
+                "Waiting {} seconds before asking again: {}",
+                pause.as_secs(),
+                ctx.error
+            );
+        }
+        flow
+    }
+}
+
 pub struct Telegram {
     client: Client,
     pool: SenderPoolHandle,
@@ -110,6 +133,9 @@ pub struct Telegram {
     me: RwLock<Option<PeerRef>>,
     main: RwLock<Option<ChatRef>>,
     media: Mutex<LruCache<String, (Instant, Arc<Media>)>>,
+    /// The chat list as it was last read.
+    listed: RwLock<Option<(Instant, Arc<Vec<Peer>>)>>,
+    listing: tokio::sync::Mutex<()>,
     scanned: Arc<Notify>,
     tasks: [JoinHandle<()>; 2],
 }
@@ -130,11 +156,11 @@ impl Telegram {
         let params = ConnectionParams {
             device_model: "T2Drive".into(),
             app_version: env!("CARGO_PKG_VERSION").into(),
-            retry_policy: Box::new(AutoSleep {
+            retry_policy: Box::new(Patient(AutoSleep {
                 tries: NonZeroU32::new(6).unwrap(),
                 threshold: Duration::from_secs(120),
                 io_errors_as_flood_of: Some(Duration::from_secs(2)),
-            }),
+            })),
             ..Default::default()
         };
         let SenderPool { runner, handle, mut updates } =
@@ -163,6 +189,8 @@ impl Telegram {
             me: RwLock::default(),
             main: RwLock::default(),
             media: Mutex::new(LruCache::new(NonZeroUsize::new(4096).unwrap())),
+            listed: RwLock::default(),
+            listing: tokio::sync::Mutex::default(),
             scanned,
             tasks: [run, listen],
         }
@@ -319,7 +347,7 @@ impl Telegram {
     }
 
     async fn find_main_channel(&self) -> Result<Option<ChatRef>> {
-        for peer in self.dialogs().await? {
+        for peer in self.dialogs(true).await?.iter() {
             let Peer::Channel(channel) = peer else { continue };
             if !channel.raw.creator || channel.raw.title != MAIN_TITLE {
                 continue;
@@ -370,12 +398,28 @@ impl Telegram {
 
     // ---- Helpers ----
 
-    async fn dialogs(&self) -> Result<Vec<Peer>> {
+    async fn dialogs(&self, fetch: bool) -> Result<Arc<Vec<Peer>>> {
+        let recent = |age: Duration| {
+            let listed = self.listed.read();
+            listed.as_ref().filter(|(at, _)| at.elapsed() < age).map(|(_, peers)| peers.clone())
+        };
+        if !fetch {
+            return Ok(recent(Duration::MAX).unwrap_or_default());
+        }
+        // Whoever asks while the list is being read gets that same list.
+        let _one_at_a_time = self.listing.lock().await;
+        if let Some(peers) = recent(LIST_TTL) {
+            return Ok(peers);
+        }
+        let started = Instant::now();
         let mut out = Vec::new();
         let mut dialogs = self.client.iter_dialogs();
         while let Some(dialog) = timed(dialogs.next()).await? {
             out.push(dialog.peer().clone());
         }
+        tracing::info!("Read {} chats in {} seconds", out.len(), started.elapsed().as_secs());
+        let out = Arc::new(out);
+        *self.listed.write() = Some((Instant::now(), out.clone()));
         Ok(out)
     }
 
@@ -544,6 +588,14 @@ impl Remote for Telegram {
         Ok(found.into_iter().map(|m| m.is_some_and(|m| m.media().is_some())).collect())
     }
 
+    async fn uploaded_by_app(&self, chat: Option<&ChatRef>, ids: &[i32]) -> Result<Vec<bool>> {
+        let found = timed(self.client.get_messages_by_id(self.peer(chat)?, ids)).await?;
+        Ok(found
+            .into_iter()
+            .map(|m| m.is_some_and(|m| m.text().starts_with(CAPTION_PREFIX)))
+            .collect())
+    }
+
     async fn create_channel(&self, title: &str) -> Result<ChatRef> {
         let about = "A T2Drive folder. Files you post here appear on your computer.".to_owned();
         self.new_channel(title, about).await
@@ -571,17 +623,58 @@ impl Remote for Telegram {
         Ok(chats.iter().any(|c| matches!(c, tl::enums::Chat::Channel(c) if !c.left)))
     }
 
-    async fn own_channels(&self) -> Result<Vec<ChannelInfo>> {
+    async fn channel_states(&self, chats: &[ChatRef]) -> Result<Vec<Option<ChannelState>>> {
+        let mut found: HashMap<i64, ChannelState> = HashMap::new();
+        for batch in chats.chunks(100) {
+            let peer = |chat| {
+                let peer = self.peer(Some(chat))?.into();
+                Ok(tl::types::InputDialogPeer { peer }.into())
+            };
+            let peers = batch.iter().map(peer).collect::<Result<_>>()?;
+            let request = tl::functions::messages::GetPeerDialogs { peers };
+            let tl::enums::messages::PeerDialogs::Dialogs(answer) =
+                match timed_raw(self.client.invoke(&request)).await {
+                    Ok(answer) => answer,
+                    // One unusable channel spoils the request. The caller asks one by one.
+                    Err(CallError::Rpc(InvocationError::Rpc(e))) if e.code == 400 => continue,
+                    Err(e) => return Err(e.into()),
+                };
+            let mut titles: HashMap<i64, String> = HashMap::new();
+            for chat in answer.chats {
+                if let tl::enums::Chat::Channel(c) = chat
+                    && !c.left
+                {
+                    titles.insert(c.id, c.title);
+                }
+            }
+            for dialog in answer.dialogs {
+                if let tl::enums::Dialog::Dialog(d) = dialog
+                    && let tl::enums::Peer::Channel(c) = d.peer
+                    && let Some(title) = titles.remove(&c.channel_id)
+                {
+                    found.insert(c.channel_id, ChannelState { title, newest: d.top_message });
+                }
+            }
+        }
+        Ok(chats
+            .iter()
+            .map(|chat| match chat {
+                ChatRef::Channel { id, .. } => found.remove(id),
+                _ => None,
+            })
+            .collect())
+    }
+
+    async fn own_channels(&self, fetch: bool) -> Result<Vec<ChannelInfo>> {
         let main = self.main.read().as_ref().map(ChatRef::key);
         Ok(self
-            .dialogs()
+            .dialogs(fetch)
             .await?
-            .into_iter()
+            .iter()
             .filter_map(|peer| {
                 let Peer::Channel(channel) = peer else { return None };
-                let raw = channel.raw;
-                let public = raw.username.is_some() || raw.usernames.is_some();
-                if !raw.creator || raw.left || public {
+                let raw = channel.raw.clone();
+                if !is_own_private(&raw) {
                     return None;
                 }
                 let chat = ChatRef::Channel { id: raw.id, hash: raw.access_hash? };
@@ -590,15 +683,16 @@ impl Remote for Telegram {
             .collect())
     }
 
-    async fn list_chats(&self) -> Result<Vec<ChatInfo>> {
+    async fn list_chats(&self, fetch: bool) -> Result<Vec<ChatInfo>> {
         let main = self.main.read().as_ref().map(ChatRef::key);
         let mut out = vec![ChatInfo {
             chat: ChatRef::Me,
             title: "Saved Messages".into(),
             kind: ChatKind::Saved,
             mine: true,
+            folder: false,
         }];
-        for peer in self.dialogs().await? {
+        for peer in self.dialogs(fetch).await?.iter().cloned() {
             let info = match peer {
                 Peer::Channel(c) => from_channel(c.raw, ChatKind::Channel),
                 Peer::Group(g) => match g.raw {
@@ -608,6 +702,7 @@ impl Remote for Telegram {
                         title: c.title,
                         kind: ChatKind::Group,
                         mine: c.creator,
+                        folder: false,
                     }),
                     _ => None,
                 },
@@ -671,7 +766,12 @@ impl Remote for Telegram {
 
 fn from_channel(raw: tl::types::Channel, kind: ChatKind) -> Option<ChatInfo> {
     let chat = ChatRef::Channel { id: raw.id, hash: raw.access_hash? };
-    (!raw.left).then_some(ChatInfo { chat, title: raw.title, kind, mine: raw.creator })
+    let folder = kind == ChatKind::Channel && is_own_private(&raw);
+    (!raw.left).then_some(ChatInfo { chat, title: raw.title, kind, mine: raw.creator, folder })
+}
+
+fn is_own_private(raw: &tl::types::Channel) -> bool {
+    raw.creator && !raw.left && raw.username.is_none() && raw.usernames.is_none()
 }
 
 fn is_index(message: &Message) -> bool {

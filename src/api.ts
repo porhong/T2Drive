@@ -31,7 +31,6 @@ export type Status = {
   unsaved: boolean;
   encryption: 'none' | 'locked' | 'on' | 'paused';
   stats: { files: number; folders: number; bytes: number };
-  removedFolders: { id: string; name: string }[];
   settings: Settings;
   winfsp: boolean;
   freeLetters: string[];
@@ -53,6 +52,9 @@ export type ChatChoice = {
   mine: boolean;
   selected: boolean;
 };
+
+/** `path` is null while the channel is not on the drive. */
+export type ChannelChoice = { id: string; title: string; path: string | null };
 
 export const api = {
   status: () => invoke<Status>('status'),
@@ -77,9 +79,12 @@ export const api = {
   changePassword: (old: string, next: string) =>
     invoke<void>('change_password', { old, new: next }),
   setEncrypting: (on: boolean) => invoke<void>('set_encrypting', { on }),
-  chats: () => invoke<ChatChoice[]>('chats'),
+  // Without `fetch`, both lists answer at once with what is already known.
+  chats: (fetch: boolean) => invoke<ChatChoice[]>('chats', { fetch }),
   setImports: (ids: string[]) => invoke<void>('set_imports', { ids }),
-  restoreFolder: (id: string) => invoke<void>('restore_folder', { id }),
+  channels: (fetch: boolean) => invoke<ChannelChoice[]>('channels', { fetch }),
+  chooseChannels: (show: string[], hide: string[]) =>
+    invoke<void>('choose_channels', { show, hide }),
   autostart: () => invoke<boolean>('autostart'),
   setAutostart: (on: boolean) => invoke<void>('set_autostart', { on }),
   openPage: (page: 'apiKey' | 'winfsp' | 'rclone') => invoke<void>('open_page', { page }),

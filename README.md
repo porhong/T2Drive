@@ -16,8 +16,12 @@ The drive is mounted as `T:`. Closing the window keeps it mounted; quit from the
 
 ## Good to know
 
-- **Deleting is permanent.** There is no recycle bin: a file deleted from the drive is deleted from
-  its T2Drive channel. Files imported from your chats are the exception. Those only leave the drive.
+- **You choose which channels are on the drive.** The Channels tab lists your private channels.
+  Channels you leave out stay in Telegram, and come back the way you left them.
+- **Organize in File Explorer.** Make folders inside folders and drag channel folders into them. A
+  channel folder stays connected to its channel wherever it is.
+- **Deleting is permanent.** There is no recycle bin: deleting a file you copied to the drive also
+  deletes it from Telegram. Files you posted in Telegram yourself only leave the drive.
 - **Do not keep your only copy here.** Telegram does not promise to store files forever, and it can
   limit or close accounts. Its terms apply to what you store.
 - **Keep the T2Drive channel.** It holds the list of your files. Do not rename it or delete its

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-choose-channels"
+description = "Enables the choose_channels command without any pre-configured scope."
+commands.allow = ["choose_channels"]
+
+[[permission]]
+identifier = "deny-choose-channels"
+description = "Denies the choose_channels command without any pre-configured scope."
+commands.deny = ["choose_channels"]

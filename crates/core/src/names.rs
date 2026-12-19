@@ -3,6 +3,9 @@
 /// Root folder that holds files imported from chats.
 pub const IMPORT_ROOT: &str = "/Telegram";
 
+/// Keeps folders the user took off the drive, one per channel. The drive never shows it.
+pub const HIDDEN_ROOT: &str = "/.t2drive-hidden";
+
 const MAX_NAME: usize = 150;
 
 /// Collapses separators and resolves `.` and `..` without ever escaping the root.
@@ -38,6 +41,13 @@ pub fn file_name(path: &str) -> &str {
 
 pub fn join(dir: &str, name: &str) -> String {
     if dir == "/" { format!("/{name}") } else { format!("{dir}/{name}") }
+}
+
+/// Whether `path` is `dir` or something below it.
+pub fn within(path: &str, dir: &str) -> bool {
+    let (path, dir) = (key(path), key(dir));
+    dir == "/"
+        || path.strip_prefix(&dir).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
 /// First-level folder that contains `path`, or `None` for the root and the import area.

@@ -67,6 +67,14 @@ pub struct ChannelInfo {
     pub title: String,
 }
 
+/// What one small request can tell about a channel.
+#[derive(Clone, Debug)]
+pub struct ChannelState {
+    pub title: String,
+    /// Id of the newest message.
+    pub newest: i32,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ChatKind {
@@ -81,6 +89,8 @@ pub struct ChatInfo {
     pub title: String,
     pub kind: ChatKind,
     pub mine: bool,
+    /// One of `own_channels`, which become folders instead of imports.
+    pub folder: bool,
 }
 
 /// A file found in a conversation.
@@ -128,13 +138,22 @@ pub trait Remote: Send + Sync + 'static {
     /// For each id, whether the message still exists and still holds a file.
     async fn exists(&self, chat: Option<&ChatRef>, ids: &[i32]) -> Result<Vec<bool>>;
 
+    /// For each id, whether T2Drive uploaded the message. Anything else belongs to the user.
+    async fn uploaded_by_app(&self, chat: Option<&ChatRef>, ids: &[i32]) -> Result<Vec<bool>>;
+
     async fn create_channel(&self, title: &str) -> Result<ChatRef>;
     async fn rename_channel(&self, chat: &ChatRef, title: &str) -> Result<()>;
     async fn channel_exists(&self, chat: &ChatRef) -> Result<bool>;
+    /// `None` where Telegram did not say. That alone does not mean the channel is gone.
+    async fn channel_states(&self, chats: &[ChatRef]) -> Result<Vec<Option<ChannelState>>>;
     /// Private channels this account created, without the main T2Drive channel.
-    async fn own_channels(&self) -> Result<Vec<ChannelInfo>>;
+    ///
+    /// With `fetch` this reads the whole chat list, which Telegram may slow down for minutes.
+    /// Without it, it returns at once with what was read before.
+    async fn own_channels(&self, fetch: bool) -> Result<Vec<ChannelInfo>>;
 
-    async fn list_chats(&self) -> Result<Vec<ChatInfo>>;
+    /// `fetch` works as in `own_channels`.
+    async fn list_chats(&self, fetch: bool) -> Result<Vec<ChatInfo>>;
     /// Files posted after `after`, oldest first.
     async fn media_page(&self, chat: &ChatRef, after: i32) -> Result<MediaPage>;
 

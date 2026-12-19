@@ -12,10 +12,10 @@ use parking_lot::Mutex;
 use crate::{
     Error, Result,
     remote::{
-        BIG_FILE, CHUNK, ChannelInfo, ChatInfo, ChatKind, ChatRef, MediaItem, MediaPage,
-        MessageRef, Remote, UploadedFile,
+        BIG_FILE, CHUNK, ChannelInfo, ChannelState, ChatInfo, ChatKind, ChatRef, MediaItem,
+        MediaPage, MessageRef, Remote, UploadedFile,
     },
-    upload::INDEX_NAME,
+    upload::{CAPTION_PREFIX, INDEX_NAME},
 };
 
 #[derive(Clone, Debug)]
@@ -52,6 +52,11 @@ pub struct FakeTelegram {
     pub offline: AtomicBool,
     pub refuse_channels: AtomicBool,
     pub fetches: AtomicUsize,
+    /// How often the whole chat list was read.
+    pub listings: AtomicUsize,
+    /// How often a page of messages was read.
+    pub pages: AtomicUsize,
+    listed: Mutex<Vec<ChannelInfo>>,
 }
 
 const MAIN: &str = "main";
@@ -173,6 +178,14 @@ impl Remote for FakeTelegram {
         Ok(ids.iter().map(|id| chat.is_some_and(|c| c.messages.contains_key(id))).collect())
     }
 
+    async fn uploaded_by_app(&self, chat: Option<&ChatRef>, ids: &[i32]) -> Result<Vec<bool>> {
+        self.check()?;
+        let state = self.state.lock();
+        let chat = state.chats.get(&chat_key(chat));
+        let ours = |id| chat.and_then(|c| c.messages.get(id)).map(|m| &m.caption);
+        Ok(ids.iter().map(|id| ours(id).is_some_and(|c| c.starts_with(CAPTION_PREFIX))).collect())
+    }
+
     async fn create_channel(&self, title: &str) -> Result<ChatRef> {
         self.check()?;
         if self.refuse_channels.load(Ordering::Relaxed) {
@@ -200,21 +213,44 @@ impl Remote for FakeTelegram {
         Ok(self.state.lock().chats.contains_key(&chat.key()))
     }
 
-    async fn own_channels(&self) -> Result<Vec<ChannelInfo>> {
+    async fn channel_states(&self, chats: &[ChatRef]) -> Result<Vec<Option<ChannelState>>> {
         self.check()?;
-        Ok(self.state.lock().chats.values().filter_map(|c| c.info.clone()).collect())
+        let state = self.state.lock();
+        let one = |chat: &ChatRef| {
+            let chat = state.chats.get(&chat.key())?;
+            let newest = chat.messages.keys().last().copied().unwrap_or(0);
+            Some(ChannelState { title: chat.info.as_ref()?.title.clone(), newest })
+        };
+        Ok(chats.iter().map(one).collect())
     }
 
-    async fn list_chats(&self) -> Result<Vec<ChatInfo>> {
-        let channels = self.own_channels().await?;
+    async fn own_channels(&self, fetch: bool) -> Result<Vec<ChannelInfo>> {
+        if fetch {
+            self.check()?;
+            self.listings.fetch_add(1, Ordering::Relaxed);
+            *self.listed.lock() =
+                self.state.lock().chats.values().filter_map(|c| c.info.clone()).collect();
+        }
+        Ok(self.listed.lock().clone())
+    }
+
+    async fn list_chats(&self, fetch: bool) -> Result<Vec<ChatInfo>> {
+        let channels = self.own_channels(fetch).await?;
         Ok(channels
             .into_iter()
-            .map(|c| ChatInfo { chat: c.chat, title: c.title, kind: ChatKind::Channel, mine: true })
+            .map(|c| ChatInfo {
+                chat: c.chat,
+                title: c.title,
+                kind: ChatKind::Channel,
+                mine: true,
+                folder: true,
+            })
             .collect())
     }
 
     async fn media_page(&self, chat: &ChatRef, after: i32) -> Result<MediaPage> {
         self.check()?;
+        self.pages.fetch_add(1, Ordering::Relaxed);
         let state = self.state.lock();
         let messages = state.chats.get(&chat.key()).map(|c| &c.messages);
         let mut page = MediaPage { last_id: after, ..MediaPage::default() };

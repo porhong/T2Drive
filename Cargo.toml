@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/core", "src-tauri"]
 
 [workspace.package]
-version = "0.1.1"
+version = "0.2.1"
 edition = "2024"
 publish = false
 
@@ -28,3 +28,10 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# Full debug information for every library takes about 20 GB.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

@@ -474,6 +474,25 @@ progress::-webkit-progress-value {
   font-weight: 400;
 }
 
+.looking {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.looking progress {
+  max-width: 24rem;
+}
+
+.picker-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.picker-bar > .hint {
+  flex: 1;
+}
+
 .chats {
   gap: 0;
   max-height: 20rem;
@@ -490,6 +509,13 @@ progress::-webkit-progress-value {
 
 .chats label:hover {
   background: var(--desk);
+}
+
+.chats label > .hint {
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chats label > :nth-child(2) {

@@ -9,6 +9,7 @@ use t2drive_core::{
     Error, Result,
     config::Settings,
     engine::{ChatChoice, Engine, Status},
+    folders::ChannelChoice,
     transfers::Transfer,
 };
 use tauri::{AppHandle, Manager, State, path::BaseDirectory};
@@ -177,8 +178,8 @@ pub async fn set_encrypting(engine: App<'_>, on: bool) -> Result<()> {
 // ---- Imports and folders ----
 
 #[tauri::command]
-pub async fn chats(engine: App<'_>) -> Result<Vec<ChatChoice>> {
-    engine.chats().await
+pub async fn chats(engine: App<'_>, fetch: bool) -> Result<Vec<ChatChoice>> {
+    engine.chats(fetch).await
 }
 
 #[tauri::command]
@@ -187,8 +188,13 @@ pub async fn set_imports(engine: App<'_>, ids: Vec<String>) -> Result<()> {
 }
 
 #[tauri::command]
-pub async fn restore_folder(engine: App<'_>, id: String) -> Result<()> {
-    engine.restore_folder(&id)
+pub async fn channels(engine: App<'_>, fetch: bool) -> Result<Vec<ChannelChoice>> {
+    engine.channels(fetch).await
+}
+
+#[tauri::command]
+pub async fn choose_channels(engine: App<'_>, show: Vec<String>, hide: Vec<String>) -> Result<()> {
+    engine.choose_channels(&show, &hide).await
 }
 
 // ---- Links ----

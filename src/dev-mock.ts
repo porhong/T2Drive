@@ -2,7 +2,7 @@
 // Pick a screen in the address, for example: ?phase=signedOut or ?tab=settings&encryption=on
 import { emit } from '@tauri-apps/api/event';
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
-import type { ChatChoice, Phase, Settings, Status, Transfer } from './api';
+import type { ChannelChoice, ChatChoice, Phase, Settings, Status, Transfer } from './api';
 
 export function installMock() {
   const query = new URLSearchParams(location.search);
@@ -27,7 +27,6 @@ export function installMock() {
     unsaved: false,
     encryption: (query.get('encryption') as Status['encryption']) ?? 'none',
     stats: { files: 1284, folders: 96, bytes: 187_432_000_000 },
-    removedFolders: [{ id: 'c1', name: 'Old projects' }],
     settings: {
       letter: 'T',
       autoMount: true,
@@ -54,6 +53,18 @@ export function installMock() {
     { id: 'c2', title: 'Design references', kind: 'channel', mine: false, selected: false },
     { id: 'g3', title: 'Family', kind: 'group', mine: false, selected: false },
   ];
+  const channels: ChannelChoice[] = [
+    ['Accounting', '/Work/Clients/Accounting'],
+    ['Backups', '/Backups'],
+    ['Camera', null],
+    ['Design projects', '/Work/Design projects'],
+    ['Lessons', null],
+    ['Linux server documents and notes', '/Linux server documents and notes'],
+    ['Old projects', null],
+    ['Presets', '/Presets'],
+    ['React documents', null],
+    ['Software', '/Software'],
+  ].map(([title, path], i) => ({ id: `c${i + 10}`, title: title!, path: path ?? null }));
   let logBytes = 184_000;
   const changed = () => void emit('status', structuredClone(status));
 
@@ -69,6 +80,20 @@ export function installMock() {
           return transfers;
         case 'chats':
           return chats;
+        case 'channels': {
+          // ?slow keeps looking forever, the way Telegram can seem to.
+          if (!(args as { fetch: boolean }).fetch) return structuredClone(channels.slice(0, 6));
+          if (query.has('slow')) return new Promise(() => {});
+          return structuredClone(channels);
+        }
+        case 'choose_channels': {
+          const { show, hide } = args as { show: string[]; hide: string[] };
+          for (const c of channels) {
+            if (show.includes(c.id)) c.path = `/${c.title}`;
+            if (hide.includes(c.id)) c.path = null;
+          }
+          return undefined;
+        }
         case 'autostart':
           return false;
         case 'log_size':
