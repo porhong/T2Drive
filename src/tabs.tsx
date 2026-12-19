@@ -7,6 +7,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
+  Progress,
   Select,
   SelectContent,
   SelectItem,
@@ -32,7 +33,13 @@ function TransferItem({ transfer }: { transfer: Transfer }) {
       <span className="transfer-size">
         {total ? `${formatBytes(Math.min(done, total))} of ${formatBytes(total)}` : formatBytes(done)}
       </span>
-      <progress aria-label={`${verb} ${name}`} max={total || undefined} value={total ? Math.min(done, total) : undefined} />
+      <Progress
+        aria-label={`${verb} ${name}`}
+        max={total || 100}
+        value={total ? Math.min(done, total) : null}
+        className="col-span-full"
+        indicatorClassName="data-[indeterminate]:w-1/3 data-[indeterminate]:animate-pulse"
+      />
     </li>
   );
 }
@@ -79,9 +86,10 @@ export function ActivityTab({ status, transfers }: { status: Status; transfers: 
           label={state}
           hint="Picks up files added from your phone and changes made on your other computers."
         >
-          <button disabled={busy || !!sync.activity} onClick={() => run(api.syncNow)}>
+          <Button variant="outline" disabled={busy || !!sync.activity} onClick={() => run(api.syncNow)}>
+            {(busy || !!sync.activity) && <Spinner aria-hidden="true" className="size-4 text-current" />}
             Sync now
-          </button>
+          </Button>
         </Row>
         <ErrorText>{error ?? sync.error}</ErrorText>
       </Section>
@@ -159,9 +167,9 @@ export function EncryptionTab({ status }: { status: Status }) {
           done={() => setChanging(false)}
           submit={async (v) => api.changePassword(v.old ?? '', matching(v.password, v.repeat))}
           secondary={
-            <button type="button" className="quiet" onClick={() => setChanging(false)}>
+            <Button variant="ghost" onClick={() => setChanging(false)}>
               Cancel
-            </button>
+            </Button>
           }
         >
           <Field label="Current password" name="old" type="password" autoComplete="off" autoFocus />
@@ -170,7 +178,9 @@ export function EncryptionTab({ status }: { status: Status }) {
         </Form>
       ) : (
         <Row label="Password" hint="Computers that are already unlocked stay unlocked.">
-          <button onClick={() => setChanging(true)}>Change password</button>
+          <Button variant="outline" onClick={() => setChanging(true)}>
+            Change password
+          </Button>
         </Row>
       )}
     </Section>
