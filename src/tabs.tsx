@@ -1,3 +1,19 @@
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Button,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Spinner,
+} from '@anantui/react';
 import { useEffect, useState } from 'react';
 import { api, type Settings, type Status, type Transfer } from './api';
 import { ClearData } from './ClearData';
@@ -192,6 +208,22 @@ export function SettingsTab({ status, uploading }: { status: Status; uploading: 
     });
   }, [run]);
 
+  const cacheItems = withCurrent(CACHE_SIZES, settings.diskCacheGb).map((gb) => ({
+    value: gb,
+    label: `${gb} GB`,
+  }));
+  const previewItems = withCurrent(PREVIEW_SIZES, settings.previewCacheMb).map((mb) => ({
+    value: mb,
+    label: mb === 0 ? 'Off' : `Up to ${formatBytes(mb * 1024 * 1024)}`,
+  }));
+  const importItems = [
+    ...withCurrent(INTERVALS, settings.importEveryMinutes).map((m) => ({
+      value: m,
+      label: interval(m),
+    })),
+    { value: 0, label: 'Only when I sync' },
+  ];
+
   return (
     <>
       <ErrorText>{error}</ErrorText>
@@ -228,18 +260,25 @@ export function SettingsTab({ status, uploading }: { status: Status; uploading: 
         />
         {settings.diskCache && (
           <Row label="Disk space to use at most">
-            <select
-              aria-label="Disk space to use at most"
+            <Select
+              items={cacheItems}
               value={settings.diskCacheGb}
               disabled={busy || uploading}
-              onChange={(e) => save({ diskCacheGb: Number(e.target.value) })}
+              onValueChange={(gb) => {
+                if (gb !== null) save({ diskCacheGb: gb });
+              }}
             >
-              {withCurrent(CACHE_SIZES, settings.diskCacheGb).map((gb) => (
-                <option key={gb} value={gb}>
-                  {gb} GB
-                </option>
-              ))}
-            </select>
+              <SelectTrigger aria-label="Disk space to use at most" className="h-9 w-auto">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {cacheItems.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </Row>
         )}
         {uploading && <p className="hint">You can change this when the current uploads are done.</p>}
@@ -247,21 +286,28 @@ export function SettingsTab({ status, uploading }: { status: Status; uploading: 
           label="Keep previews on disk"
           hint={`Makes icons and thumbnails appear faster. Using ${formatBytes(previewBytes)} now.`}
         >
-          <select
-            aria-label="Keep previews on disk"
+          <Select
+            items={previewItems}
             value={settings.previewCacheMb}
             disabled={busy}
-            onChange={(e) => save({ previewCacheMb: Number(e.target.value) })}
+            onValueChange={(mb) => {
+              if (mb !== null) save({ previewCacheMb: mb });
+            }}
           >
-            {withCurrent(PREVIEW_SIZES, settings.previewCacheMb).map((mb) => (
-              <option key={mb} value={mb}>
-                {mb === 0 ? 'Off' : `Up to ${formatBytes(mb * 1024 * 1024)}`}
-              </option>
-            ))}
-          </select>
-          <button disabled={busy || previewBytes === 0} onClick={() => run(api.clearPreviews)}>
+            <SelectTrigger aria-label="Keep previews on disk" className="h-9 w-auto">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {previewItems.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button variant="outline" disabled={busy || previewBytes === 0} onClick={() => run(api.clearPreviews)}>
             Clear
-          </button>
+          </Button>
         </Row>
       </Section>
       <Section title="Telegram">
@@ -273,55 +319,77 @@ export function SettingsTab({ status, uploading }: { status: Status; uploading: 
           onChange={(folderChannels) => save({ folderChannels })}
         />
         <Row label="Check imported chats for new files">
-          <select
-            aria-label="Check imported chats for new files"
+          <Select
+            items={importItems}
             value={settings.importEveryMinutes ?? 0}
             disabled={busy}
-            onChange={(e) => save({ importEveryMinutes: Number(e.target.value) || null })}
+            onValueChange={(m) => {
+              if (m !== null) save({ importEveryMinutes: m || null });
+            }}
           >
-            {withCurrent(INTERVALS, settings.importEveryMinutes).map((m) => (
-              <option key={m} value={m}>
-                {interval(m)}
-              </option>
-            ))}
-            <option value={0}>Only when I sync</option>
-          </select>
+            <SelectTrigger aria-label="Check imported chats for new files" className="h-9 w-auto">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {importItems.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </Row>
       </Section>
       <Section title="Account">
-        {leaving ? (
-          <>
-            <p>
-              Signing out unmounts the drive and removes your sign-in, file list and cache from this
-              computer. Your files stay in Telegram. If you use encryption, you will need its
-              password the next time you sign in.
-            </p>
+        <Row
+          label={user?.name || 'Signed in'}
+          hint={user?.username ? `@${user.username}` : undefined}
+        >
+          <Button variant="outline" onClick={() => setLeaving(true)}>
+            Sign out
+          </Button>
+        </Row>
+        <AlertDialog
+          open={leaving}
+          onOpenChange={(open) => {
+            if (!signOut.busy) setLeaving(open);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Sign out?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Signing out unmounts the drive and removes your sign-in, file list and cache from
+                this computer. Your files stay in Telegram. If you use encryption, you will need its
+                password the next time you sign in.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
             <ErrorText>{signOut.error}</ErrorText>
             {signOut.error && (
-              <p>Your latest changes are not saved to Telegram. Signing out now loses them.</p>
+              <p className="text-sm">
+                Your latest changes are not saved to Telegram. Signing out now loses them.
+              </p>
             )}
-            <div className="actions">
-              <button
-                className="danger"
-                disabled={signOut.busy || uploading}
-                onClick={() => signOut.run(() => api.signOut(signOut.error !== null))}
-              >
-                {signOut.busy ? 'Signing out' : signOut.error ? 'Sign out and lose changes' : 'Sign out'}
-              </button>
-              <button className="quiet" disabled={signOut.busy} onClick={() => setLeaving(false)}>
+            {uploading && <p className="hint">Wait for uploads to finish first.</p>}
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={signOut.busy} autoFocus>
                 Stay signed in
-              </button>
-              {uploading && <span className="hint">Wait for uploads to finish first.</span>}
-            </div>
-          </>
-        ) : (
-          <Row
-            label={user?.name || 'Signed in'}
-            hint={user?.username ? `@${user.username}` : undefined}
-          >
-            <button onClick={() => setLeaving(true)}>Sign out</button>
-          </Row>
-        )}
+              </AlertDialogCancel>
+              <Button
+                variant="destructive"
+                disabled={signOut.busy || uploading}
+                onClick={async () => {
+                  if (await signOut.run(() => api.signOut(signOut.error !== null))) {
+                    setLeaving(false);
+                  }
+                }}
+              >
+                {signOut.busy && <Spinner aria-hidden="true" className="size-4 text-current" />}
+                {signOut.busy ? 'Signing out' : signOut.error ? 'Sign out and lose changes' : 'Sign out'}
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </Section>
       <Section title="Data on this computer">
         <Row
@@ -330,8 +398,11 @@ export function SettingsTab({ status, uploading }: { status: Status; uploading: 
             logBytes === null ? '' : logBytes === 0 ? ' It is empty.' : ` Using ${formatBytes(logBytes)} now.`
           }`}
         >
-          <button onClick={() => run(api.openLog)}>Open folder</button>
-          <button
+          <Button variant="outline" onClick={() => run(api.openLog)}>
+            Open folder
+          </Button>
+          <Button
+            variant="outline"
             disabled={busy || !logBytes}
             onClick={() =>
               run(async () => {
@@ -341,20 +412,28 @@ export function SettingsTab({ status, uploading }: { status: Status; uploading: 
             }
           >
             Clear log
-          </button>
+          </Button>
         </Row>
         <ClearData uploading={uploading} />
       </Section>
       <Section title="About">
         <p className="hint">
           T2Drive is not made by or connected with Telegram. It uses{' '}
-          <button className="link" onClick={() => void api.openPage('winfsp')}>
+          <Button
+            variant="link"
+            className="inline! h-auto! p-0! text-left text-sm font-normal! whitespace-normal! underline"
+            onClick={() => void api.openPage('winfsp')}
+          >
             WinFsp - Windows File System Proxy, Copyright (C) Bill Zissimopoulos
-          </button>
+          </Button>
           , and{' '}
-          <button className="link" onClick={() => void api.openPage('rclone')}>
+          <Button
+            variant="link"
+            className="inline! h-auto! p-0! text-left text-sm font-normal! whitespace-normal! underline"
+            onClick={() => void api.openPage('rclone')}
+          >
             rclone
-          </button>
+          </Button>
           .
         </p>
       </Section>
