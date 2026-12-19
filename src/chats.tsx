@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Button, Checkbox, Field, FieldLabel, Input, Spinner } from '@anantui/react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { api, messageOf, type ChannelChoice, type ChatChoice, type Status } from './api';
 import { count, ErrorText, Section, useAction } from './ui';
 
@@ -14,6 +15,7 @@ type PickerProps = {
 
 /** A searchable list of checkboxes. The buttons above it act on what the search shows. */
 function Picker({ searchLabel, items, selected, disabled, onChange }: PickerProps) {
+  const searchId = useId();
   const [search, setSearch] = useState('');
   const wanted = search.trim().toLocaleLowerCase();
   const shown = items.filter((i) => i.title.toLocaleLowerCase().includes(wanted));
@@ -29,26 +31,35 @@ function Picker({ searchLabel, items, selected, disabled, onChange }: PickerProp
 
   return (
     <>
-      <label className="search">
-        <span>{searchLabel}</span>
-        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} />
-      </label>
+      <Field className="max-w-sm gap-1.5">
+        <FieldLabel htmlFor={searchId} className="font-semibold">
+          {searchLabel}
+        </FieldLabel>
+        <Input
+          id={searchId}
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </Field>
       <div className="picker-bar">
         <span className="hint" role="status">{`${selected.size} of ${items.length} selected`}</span>
-        <button
-          className="quiet"
+        <Button
+          variant="ghost"
+          size="sm"
           disabled={disabled || ids.every((id) => selected.has(id))}
           onClick={() => setAll(true, ids)}
         >
           Select all
-        </button>
-        <button
-          className="quiet"
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
           disabled={disabled || !ids.some((id) => selected.has(id))}
           onClick={() => setAll(false, ids)}
         >
           Select none
-        </button>
+        </Button>
       </div>
       {shown.length === 0 ? (
         <p className="hint">Nothing matches that name.</p>
@@ -57,13 +68,14 @@ function Picker({ searchLabel, items, selected, disabled, onChange }: PickerProp
           {shown.map(({ id, title, note }) => (
             <li key={id}>
               <label>
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={selected.has(id)}
                   disabled={disabled}
-                  onChange={(e) => setAll(e.target.checked, [id])}
+                  onCheckedChange={(checked) => setAll(checked, [id])}
                 />
-                <span title={title}>{title}</span>
+                <span className="flex-1 truncate" title={title}>
+                  {title}
+                </span>
                 <span className="hint" title={note}>
                   {note}
                 </span>
@@ -122,8 +134,8 @@ function useChoices<T extends { id: string }>(
 
 function Looking({ what }: { what: string }) {
   return (
-    <p className="looking hint" role="status">
-      <progress aria-hidden="true" />
+    <p className="hint flex items-center gap-2" role="status">
+      <Spinner aria-hidden="true" className="size-4 shrink-0" />
       {`Looking for more ${what}. Telegram can take a few minutes. You can already use this list.`}
     </p>
   );
@@ -183,8 +195,7 @@ export function ChannelsTab({ status, uploading }: { status: Status; uploading: 
         )}
         <ErrorText>{error ?? choices.error}</ErrorText>
         <div className="actions">
-          <button
-            className="primary"
+          <Button
             disabled={busy || uploading || changes.length === 0}
             onClick={async () => {
               const done = await run(async () => {
@@ -194,8 +205,9 @@ export function ChannelsTab({ status, uploading }: { status: Status; uploading: 
               setSaved(done);
             }}
           >
+            {busy && <Spinner aria-hidden="true" className="size-4 text-current" />}
             {busy ? 'Updating drive' : 'Update drive'}
-          </button>
+          </Button>
           <span className="hint" role="status">
             {uploading
               ? 'Wait for uploads to finish first.'
@@ -263,8 +275,7 @@ export function ImportTab({ status }: { status: Status }) {
       )}
       <ErrorText>{error ?? choices.error}</ErrorText>
       <div className="actions">
-        <button
-          className="primary"
+        <Button
           disabled={busy || items.length === 0}
           onClick={async () => {
             const done = await run(async () => {
@@ -274,8 +285,9 @@ export function ImportTab({ status }: { status: Status }) {
             setSaved(done);
           }}
         >
+          {busy && <Spinner aria-hidden="true" className="size-4 text-current" />}
           {busy ? 'Saving' : 'Import selected chats'}
-        </button>
+        </Button>
         <span className="hint" role="status">
           {saved
             ? 'Import started. New files appear in the Telegram folder.'
