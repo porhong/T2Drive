@@ -1,3 +1,4 @@
+import { Button, Spinner } from '@anantui/react';
 import { api, type Status } from './api';
 import { count, ErrorText, formatBytes, useAction } from './ui';
 
@@ -39,26 +40,26 @@ export function Bay({ status, uploading }: { status: Status; uploading: boolean 
               this app, and Windows will ask for permission to install it.
             </p>
             <div className="actions">
-              <button className="primary" disabled={busy} onClick={() => run(api.installWinfsp)}>
+              <Button disabled={busy} onClick={() => run(api.installWinfsp)}>
+                {busy && <Spinner aria-hidden="true" className="size-4 text-current" />}
                 {busy ? 'Installing WinFsp' : 'Install WinFsp'}
-              </button>
+              </Button>
             </div>
           </>
         ) : mounted ? (
           <div className="actions">
-            <button className="primary" onClick={() => run(api.openDrive)}>
-              Open drive
-            </button>
-            <button disabled={busy} onClick={() => run(api.unmount)}>
+            <Button onClick={() => run(api.openDrive)}>Open drive</Button>
+            <Button variant="outline" disabled={busy} onClick={() => run(api.unmount)}>
               Unmount
-            </button>
+            </Button>
             {uploading && <span className="hint">Wait for uploads before unmounting.</span>}
           </div>
         ) : (
           <div className="actions">
-            <button className="primary" disabled={mounting} onClick={() => run(() => api.mount(null))}>
+            <Button disabled={mounting} onClick={() => run(() => api.mount(null))}>
+              {mounting && <Spinner aria-hidden="true" className="size-4 text-current" />}
               Mount drive
-            </button>
+            </Button>
             <label className="inline">
               as
               <select

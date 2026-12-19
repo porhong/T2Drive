@@ -73,83 +73,16 @@ li {
   font-size: 0.875rem;
 }
 
-.error {
-  color: var(--alert);
-  user-select: text;
-}
-
 /* ---- Controls ---- */
 
-button:where(:not([data-slot], .inline-flex)),
-select:where(:not([data-slot])),
-input:where(:not([data-slot])) {
+select:where(:not([data-slot])) {
   font: inherit;
   color: inherit;
-}
-
-button:where(:not([data-slot], .inline-flex)),
-select:where(:not([data-slot])) {
   min-height: 2.125rem;
-  padding: 0.25rem 0.875rem;
+  padding: 0.25rem 0.5rem;
   border: 1px solid var(--edge);
   border-radius: 5px;
   background: var(--sheet);
-}
-
-select:where(:not([data-slot])) {
-  padding-inline: 0.5rem;
-}
-
-button:where(:not([data-slot], .inline-flex)) {
-  white-space: nowrap;
-}
-
-button:where(:not([data-slot], .inline-flex)):hover:not(:disabled) {
-  border-color: var(--soft-ink);
-}
-
-button:where(:not([data-slot], .inline-flex)):active:not(:disabled) {
-  transform: translateY(1px);
-}
-
-button:where(:not([data-slot], .inline-flex)).primary {
-  border-color: transparent;
-  background: var(--signal);
-  color: var(--on-signal);
-  font-weight: 600;
-}
-
-button:where(:not([data-slot], .inline-flex)).primary:hover:not(:disabled) {
-  background: color-mix(in oklab, var(--signal), var(--ink) 18%);
-}
-
-button:where(:not([data-slot], .inline-flex)).danger {
-  border-color: var(--alert);
-  color: var(--alert);
-}
-
-button:where(:not([data-slot], .inline-flex)).quiet {
-  border-color: transparent;
-  background: none;
-  color: var(--soft-ink);
-}
-
-button:where(:not([data-slot], .inline-flex)).quiet:hover:not(:disabled) {
-  color: var(--ink);
-}
-
-button:where(:not([data-slot], .inline-flex)).link {
-  display: inline;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 2px;
-  background: none;
-  color: var(--signal);
-  text-align: start;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  white-space: normal;
 }
 
 :disabled:where(:not([data-slot], [data-slot] *, .inline-flex)) {
@@ -159,55 +92,6 @@ button:where(:not([data-slot], .inline-flex)).link {
 :focus-visible:where(:not([data-slot], .inline-flex)) {
   outline: 2px solid var(--signal);
   outline-offset: 2px;
-}
-
-input:where(:not([data-slot])):not([type='checkbox']) {
-  width: 100%;
-  min-height: 2.25rem;
-  padding: 0.25rem 0.625rem;
-  border: 1px solid var(--edge);
-  border-bottom-color: var(--soft-ink);
-  border-radius: 5px;
-  background: var(--sheet);
-  user-select: text;
-}
-
-input:where(:not([data-slot]))[type='checkbox'] {
-  accent-color: var(--signal);
-}
-
-.switch {
-  flex: none;
-  appearance: none;
-  position: relative;
-  width: 2.5rem;
-  height: 1.375rem;
-  margin: 0;
-  border: 1px solid var(--soft-ink);
-  border-radius: 1rem;
-  background: none;
-  transition: background 120ms;
-}
-
-.switch::after {
-  content: '';
-  position: absolute;
-  inset-block: 3px;
-  inset-inline-start: 3px;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--soft-ink);
-  transition: translate 120ms;
-}
-
-.switch:checked {
-  border-color: var(--signal);
-  background: var(--signal);
-}
-
-.switch:checked::after {
-  background: var(--on-signal);
-  translate: 1.125rem;
 }
 
 .actions {
@@ -222,15 +106,6 @@ form:where(:not([data-slot])) {
   display: grid;
   gap: 0.875rem;
   max-width: 24rem;
-}
-
-.field {
-  display: grid;
-  gap: 0.25rem;
-}
-
-.field label {
-  font-weight: 600;
 }
 
 /* ---- The drive bay ---- */
@@ -335,55 +210,13 @@ form:where(:not([data-slot])) {
   font-size: 0.875rem;
 }
 
-.confirm {
-  display: grid;
-  gap: 0.5rem;
-}
-
 .inline {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
 }
 
-/* ---- Tabs ---- */
-
-.tabs {
-  display: flex;
-  gap: 0.25rem;
-  padding-inline: 1.625rem;
-}
-
-.tabs button:where(:not([data-slot], .inline-flex)) {
-  border: 0;
-  border-radius: 5px 5px 0 0;
-  background: none;
-  color: var(--soft-ink);
-}
-
-.tabs button:where(:not([data-slot], .inline-flex)):active {
-  transform: none;
-}
-
-.tabs button:where(:not([data-slot], .inline-flex)):hover {
-  color: var(--ink);
-}
-
-.tabs button:where(:not([data-slot], .inline-flex))[aria-selected='true'] {
-  background: var(--sheet);
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.tabs button:where(:not([data-slot], .inline-flex)):focus-visible {
-  outline-offset: -2px;
-}
-
-.badge {
-  margin-inline-start: 0.5rem;
-  color: var(--alert);
-  font-size: 0.8125rem;
-}
+/* ---- Panels & lists ---- */
 
 .panel {
   flex: 1;
@@ -400,18 +233,6 @@ form:where(:not([data-slot])) {
 
 .section + .section {
   margin-top: 2.25rem;
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  min-height: 2.25rem;
-}
-
-.row-text {
-  flex: 1;
-  min-width: 0;
 }
 
 .list,
@@ -444,45 +265,6 @@ form:where(:not([data-slot])) {
   font-variant-numeric: tabular-nums;
 }
 
-progress {
-  grid-column: 1 / -1;
-  appearance: none;
-  width: 100%;
-  height: 0.3125rem;
-  border: 0;
-  border-radius: 2px;
-  overflow: hidden;
-  background: var(--edge);
-}
-
-progress::-webkit-progress-bar {
-  background: var(--edge);
-}
-
-progress::-webkit-progress-value {
-  background: var(--signal);
-}
-
-.search {
-  display: grid;
-  gap: 0.25rem;
-  max-width: 24rem;
-  font-weight: 600;
-}
-
-.search input:where(:not([data-slot])) {
-  font-weight: 400;
-}
-
-.looking {
-  display: grid;
-  gap: 0.375rem;
-}
-
-.looking progress {
-  max-width: 24rem;
-}
-
 .picker-bar {
   display: flex;
   align-items: center;
@@ -513,13 +295,6 @@ progress::-webkit-progress-value {
 
 .chats label > .hint {
   max-width: 45%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.chats label > :nth-child(2) {
-  flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -599,13 +374,5 @@ progress::-webkit-progress-value {
   *::after {
     animation: none !important;
     transition: none !important;
-  }
-}
-
-@media (forced-colors: active) {
-  .switch:checked,
-  .switch:checked::after,
-  progress::-webkit-progress-value {
-    forced-color-adjust: none;
   }
 }
