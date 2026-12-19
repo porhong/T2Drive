@@ -1,0 +1,135 @@
+@layer theme, base, legacy, components, utilities;
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@anantui/tokens/anant.css";
+@import "./styles.css" layer(legacy);
+@source "../node_modules/@anantui/react/dist";
+
+@theme inline {
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+}
+
+/* The security policy blocks Base UI's own version of this rule. */
+.base-ui-disable-scrollbar {
+  scrollbar-width: none;
+}
+.base-ui-disable-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+#root {
+  isolation: isolate;
+}
+
+html {
+  -webkit-font-smoothing: auto;
+  text-rendering: auto;
+}
+
+body {
+  letter-spacing: normal;
+  font-feature-settings: normal;
+}
+
+:root,
+.dark {
+  --background: var(--desk);
+  --foreground: var(--ink);
+  --card: var(--sheet);
+  --card-foreground: var(--ink);
+  --popover: var(--sheet);
+  --popover-foreground: var(--ink);
+
+  --primary: var(--signal);
+  --primary-foreground: var(--on-signal);
+  --primary-hover: color-mix(in oklab, var(--signal), var(--ink) 18%);
+  --primary-active: color-mix(in oklab, var(--signal), var(--ink) 28%);
+
+  --secondary: var(--desk);
+  --secondary-foreground: var(--ink);
+  --muted: color-mix(in oklab, var(--desk), var(--edge) 35%);
+  --muted-foreground: var(--soft-ink);
+  --accent: color-mix(in oklab, var(--sheet), var(--signal) 14%);
+  --accent-foreground: var(--ink);
+  --navy: color-mix(in oklab, var(--signal), #000000 45%);
+  --navy-foreground: #ffffff;
+
+  --info: var(--signal);
+  --info-foreground: var(--on-signal);
+
+  --border: var(--edge);
+  --input: var(--edge);
+  --ring: var(--signal);
+
+  --chart-1: var(--signal);
+  --chart-3: color-mix(in oklab, var(--signal), var(--ink) 25%);
+  --chart-5: color-mix(in oklab, var(--signal), var(--sheet) 35%);
+
+  --sidebar: var(--desk);
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--signal);
+  --sidebar-primary-foreground: var(--on-signal);
+  --sidebar-accent: color-mix(in oklab, var(--desk), var(--signal) 14%);
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: var(--edge);
+  --sidebar-ring: var(--signal);
+}
+
+:root {
+  --destructive: var(--alert);
+  --destructive-foreground: #ffffff;
+}
+
+.dark {
+  --destructive: #6e1710;
+  --destructive-foreground: var(--alert);
+}
+
+/* Keep T2Drive purple and >= 4.5:1 contrast where AnantUI hardcodes colors. */
+.bg-primary.text-white {
+  color: var(--primary-foreground);
+}
+
+.dark .text-primary {
+  color: var(--primary);
+}
+
+.dark [data-slot="field-error"] {
+  color: var(--destructive-foreground);
+}
+
+[data-slot="checkbox"][data-checked],
+[data-slot="checkbox"][data-indeterminate] {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.dark [data-slot="switch-thumb"][data-checked] {
+  background-color: var(--primary-foreground);
+}
+
+[data-slot="input"],
+[data-slot="textarea"],
+[data-slot="input-group"] {
+  color: var(--foreground);
+}
+
+[data-slot="input"]:focus-visible,
+[data-slot="textarea"]:focus-visible,
+[data-slot="input-group"]:has([data-slot="input-group-control"]:focus-visible) {
+  --input-ring-color: color-mix(in oklab, var(--ring) 25%, transparent);
+}
+
+[data-slot="input"]::selection,
+[data-slot="textarea"]::selection {
+  background-color: color-mix(in oklch, var(--ring) 30%, transparent);
+}
+
+[data-slot="tabs-trigger"]:not([data-active]) {
+  color: var(--muted-foreground);
+}
+
+[data-slot="alert-title"] {
+  letter-spacing: normal;
+}

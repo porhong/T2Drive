@@ -1,8 +1,10 @@
+import './theme';
+import { CSPProvider } from '@base-ui/react/csp-provider';
 import { isTauri } from '@tauri-apps/api/core';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
-import './styles.css';
+import './app.css';
 
 // Lets the interface be worked on in a normal browser: npm run dev, then http://localhost:5173.
 if (import.meta.env.DEV && !isTauri()) {
@@ -12,6 +14,8 @@ if (import.meta.env.DEV && !isTauri()) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <CSPProvider disableStyleElements>
+      <App />
+    </CSPProvider>
   </StrictMode>,
 );

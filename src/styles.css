@@ -80,15 +80,15 @@ li {
 
 /* ---- Controls ---- */
 
-button,
-select,
-input {
+button:where(:not([data-slot])),
+select:where(:not([data-slot])),
+input:where(:not([data-slot])) {
   font: inherit;
   color: inherit;
 }
 
-button,
-select {
+button:where(:not([data-slot])),
+select:where(:not([data-slot])) {
   min-height: 2.125rem;
   padding: 0.25rem 0.875rem;
   border: 1px solid var(--edge);
@@ -96,49 +96,49 @@ select {
   background: var(--sheet);
 }
 
-select {
+select:where(:not([data-slot])) {
   padding-inline: 0.5rem;
 }
 
-button {
+button:where(:not([data-slot])) {
   white-space: nowrap;
 }
 
-button:hover:not(:disabled) {
+button:where(:not([data-slot])):hover:not(:disabled) {
   border-color: var(--soft-ink);
 }
 
-button:active:not(:disabled) {
+button:where(:not([data-slot])):active:not(:disabled) {
   transform: translateY(1px);
 }
 
-button.primary {
+button:where(:not([data-slot])).primary {
   border-color: transparent;
   background: var(--signal);
   color: var(--on-signal);
   font-weight: 600;
 }
 
-button.primary:hover:not(:disabled) {
+button:where(:not([data-slot])).primary:hover:not(:disabled) {
   background: color-mix(in oklab, var(--signal), var(--ink) 18%);
 }
 
-button.danger {
+button:where(:not([data-slot])).danger {
   border-color: var(--alert);
   color: var(--alert);
 }
 
-button.quiet {
+button:where(:not([data-slot])).quiet {
   border-color: transparent;
   background: none;
   color: var(--soft-ink);
 }
 
-button.quiet:hover:not(:disabled) {
+button:where(:not([data-slot])).quiet:hover:not(:disabled) {
   color: var(--ink);
 }
 
-button.link {
+button:where(:not([data-slot])).link {
   display: inline;
   min-height: 0;
   padding: 0;
@@ -152,16 +152,16 @@ button.link {
   white-space: normal;
 }
 
-:disabled {
+:disabled:where(:not([data-slot], [data-slot] *)) {
   opacity: 0.55;
 }
 
-:focus-visible {
+:focus-visible:where(:not([data-slot])) {
   outline: 2px solid var(--signal);
   outline-offset: 2px;
 }
 
-input:not([type='checkbox']) {
+input:where(:not([data-slot])):not([type='checkbox']) {
   width: 100%;
   min-height: 2.25rem;
   padding: 0.25rem 0.625rem;
@@ -172,7 +172,7 @@ input:not([type='checkbox']) {
   user-select: text;
 }
 
-input[type='checkbox'] {
+input:where(:not([data-slot]))[type='checkbox'] {
   accent-color: var(--signal);
 }
 
@@ -218,7 +218,7 @@ input[type='checkbox'] {
   margin-top: 0.375rem;
 }
 
-form {
+form:where(:not([data-slot])) {
   display: grid;
   gap: 0.875rem;
   max-width: 24rem;
@@ -354,28 +354,28 @@ form {
   padding-inline: 1.625rem;
 }
 
-.tabs button {
+.tabs button:where(:not([data-slot])) {
   border: 0;
   border-radius: 5px 5px 0 0;
   background: none;
   color: var(--soft-ink);
 }
 
-.tabs button:active {
+.tabs button:where(:not([data-slot])):active {
   transform: none;
 }
 
-.tabs button:hover {
+.tabs button:where(:not([data-slot])):hover {
   color: var(--ink);
 }
 
-.tabs button[aria-selected='true'] {
+.tabs button:where(:not([data-slot]))[aria-selected='true'] {
   background: var(--sheet);
   color: var(--ink);
   font-weight: 600;
 }
 
-.tabs button:focus-visible {
+.tabs button:where(:not([data-slot])):focus-visible {
   outline-offset: -2px;
 }
 
@@ -470,7 +470,7 @@ progress::-webkit-progress-value {
   font-weight: 600;
 }
 
-.search input {
+.search input:where(:not([data-slot])) {
   font-weight: 400;
 }
 
@@ -530,6 +530,14 @@ progress::-webkit-progress-value {
   display: grid;
   gap: 0.375rem;
   padding-inline-start: 1.25rem;
+}
+
+.facts {
+  list-style: disc;
+}
+
+.steps {
+  list-style: decimal;
 }
 
 /* ---- Signing in ---- */
