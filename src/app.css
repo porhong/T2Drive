@@ -113,6 +113,7 @@ body {
 [data-slot="textarea"],
 [data-slot="input-group"] {
   color: var(--foreground);
+  user-select: text;
 }
 
 [data-slot="input"]:focus-visible,

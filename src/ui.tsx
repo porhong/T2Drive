@@ -1,3 +1,18 @@
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  Field as UiField,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldTitle,
+  Input,
+  Spinner,
+  Switch as UiSwitch,
+} from '@anantui/react';
 import { useCallback, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { messageOf } from './api';
 
@@ -42,9 +57,9 @@ export function useAction() {
 
 export function ErrorText({ children }: { children: string | null | undefined }) {
   return children ? (
-    <p className="error" role="alert">
-      {children}
-    </p>
+    <Alert variant="destructive" className="select-text">
+      <AlertDescription className="col-span-full opacity-100">{children}</AlertDescription>
+    </Alert>
   ) : null;
 }
 
@@ -52,6 +67,7 @@ type FieldProps = {
   label: string;
   name: string;
   hint?: string;
+  error?: string | null;
   type?: string;
   inputMode?: 'numeric' | 'tel' | 'text';
   autoComplete?: string;
@@ -60,24 +76,27 @@ type FieldProps = {
   autoFocus?: boolean;
 };
 
-export function Field({ label, hint, ...input }: FieldProps) {
+export function Field({ label, hint, error, ...input }: FieldProps) {
   const id = useId();
+  const hintId = hint ? `${id}-hint` : undefined;
+  const errorId = error ? `${id}-error` : undefined;
+  const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined;
   return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <input
+    <UiField data-invalid={error ? true : undefined} className="gap-1.5">
+      <FieldLabel htmlFor={id} className="font-semibold">
+        {label}
+      </FieldLabel>
+      <Input
         id={id}
         required
         spellCheck={false}
-        aria-describedby={hint ? `${id}-hint` : undefined}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy}
         {...input}
       />
-      {hint && (
-        <p className="hint" id={`${id}-hint`}>
-          {hint}
-        </p>
-      )}
-    </div>
+      {hint && <FieldDescription id={hintId}>{hint}</FieldDescription>}
+      {error && <FieldError id={errorId}>{error}</FieldError>}
+    </UiField>
   );
 }
 
@@ -107,12 +126,13 @@ export function Form({ action, busyLabel, submit, done, children, secondary }: F
   };
   return (
     <form onSubmit={onSubmit}>
-      {children}
+      <FieldGroup className="gap-3.5">{children}</FieldGroup>
       <ErrorText>{error}</ErrorText>
       <div className="actions">
-        <button className="primary" disabled={busy}>
+        <Button type="submit" disabled={busy}>
+          {busy && <Spinner aria-hidden="true" className="size-4 text-current" />}
           {busy ? busyLabel : action}
-        </button>
+        </Button>
         {secondary}
       </div>
     </form>
@@ -130,38 +150,37 @@ type SwitchProps = {
 export function Switch({ label, hint, checked, disabled, onChange }: SwitchProps) {
   const id = useId();
   return (
-    <div className="row">
-      <div className="row-text">
-        <label htmlFor={id}>{label}</label>
-        {hint && (
-          <p className="hint" id={`${id}-hint`}>
-            {hint}
-          </p>
-        )}
-      </div>
-      <input
+    <UiField
+      orientation="horizontal"
+      data-disabled={disabled ? 'true' : undefined}
+      className="min-h-9 items-center gap-3 has-[[role=switch]:disabled]:cursor-default"
+    >
+      <FieldContent>
+        <FieldLabel htmlFor={id} className="text-[0.9375rem] font-normal">
+          {label}
+        </FieldLabel>
+        {hint && <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription>}
+      </FieldContent>
+      <UiSwitch
         id={id}
-        type="checkbox"
-        role="switch"
-        className="switch"
         checked={checked}
         disabled={disabled}
         aria-describedby={hint ? `${id}-hint` : undefined}
-        onChange={(e) => onChange(e.target.checked)}
+        onCheckedChange={(next) => onChange(next)}
       />
-    </div>
+    </UiField>
   );
 }
 
 export function Row({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
-    <div className="row">
-      <div className="row-text">
-        <span>{label}</span>
-        {hint && <p className="hint">{hint}</p>}
-      </div>
-      {children}
-    </div>
+    <UiField orientation="horizontal" className="min-h-9 items-center gap-3">
+      <FieldContent>
+        <FieldTitle className="text-[0.9375rem] font-normal">{label}</FieldTitle>
+        {hint && <FieldDescription>{hint}</FieldDescription>}
+      </FieldContent>
+      <div className="flex shrink-0 flex-wrap items-center gap-2">{children}</div>
+    </UiField>
   );
 }
 
