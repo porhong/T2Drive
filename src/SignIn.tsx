@@ -1,12 +1,16 @@
+import { Button, Spinner } from '@anantui/react';
 import { useState } from 'react';
 import { api, type Phase, type Qr } from './api';
-import { Field, Form, useAction } from './ui';
+import { ErrorText, Field, Form, useAction } from './ui';
 
 function QrCode({ qr }: { qr: Qr | null }) {
   if (!qr) {
     return (
       <div className="qr" role="status">
-        Getting a code from Telegram
+        <div className="flex flex-col items-center gap-2 p-4">
+          <Spinner aria-hidden="true" className="size-5 text-[#56616d]" />
+          <span>Getting a code from Telegram</span>
+        </div>
       </div>
     );
   }
@@ -30,9 +34,9 @@ function QrCode({ qr }: { qr: Qr | null }) {
 function StartOver({ children = 'Start over' }: { children?: string }) {
   const { busy, run } = useAction();
   return (
-    <button type="button" className="quiet" disabled={busy} onClick={() => run(api.restartSignIn)}>
+    <Button variant="ghost" disabled={busy} onClick={() => run(api.restartSignIn)}>
       {children}
-    </button>
+    </Button>
   );
 }
 
@@ -47,9 +51,13 @@ function ApiKey() {
       </p>
       <ol className="steps">
         <li>
-          <button className="link" onClick={() => run(() => api.openPage('apiKey'))}>
+          <Button
+            variant="link"
+            className="inline! h-auto! p-0! text-[length:inherit]! font-normal! whitespace-normal! underline"
+            onClick={() => run(() => api.openPage('apiKey'))}
+          >
             Open my.telegram.org
-          </button>{' '}
+          </Button>{' '}
           and sign in with your phone number.
         </li>
         <li>Fill in any app title and short name, then create the app.</li>
@@ -80,9 +88,9 @@ function Choose({ qr }: { qr: Qr | null }) {
           busyLabel="Sending code"
           submit={(v) => api.requestCode(v.phone ?? '')}
           secondary={
-            <button type="button" className="quiet" onClick={() => setByPhone(false)}>
+            <Button variant="ghost" onClick={() => setByPhone(false)}>
               Use a QR code
-            </button>
+            </Button>
           }
         >
           <Field
@@ -110,10 +118,12 @@ function Choose({ qr }: { qr: Qr | null }) {
           <li>Point the camera at this code.</li>
         </ol>
         <div className="actions">
-          <button onClick={() => setByPhone(true)}>Use phone number</button>
-          <button className="quiet" onClick={() => run(api.changeApiKey)}>
+          <Button variant="outline" onClick={() => setByPhone(true)}>
+            Use phone number
+          </Button>
+          <Button variant="ghost" onClick={() => run(api.changeApiKey)}>
             Change API key
-          </button>
+          </Button>
         </div>
       </div>
     </div>
@@ -159,7 +169,10 @@ export function SignIn({ phase }: { phase: Phase }) {
     case 'connecting':
       return (
         <div role="status">
-          <h1>Connecting to Telegram</h1>
+          <h1 className="flex items-center gap-3">
+            <Spinner aria-hidden="true" className="size-6 shrink-0" />
+            Connecting to Telegram
+          </h1>
           <p>Getting the latest list of your files.</p>
         </div>
       );
@@ -167,12 +180,10 @@ export function SignIn({ phase }: { phase: Phase }) {
       return (
         <>
           <h1>T2Drive could not open your drive</h1>
-          <p>{phase.message}</p>
+          <ErrorText>{phase.message}</ErrorText>
           <p>It keeps trying and will open your drive as soon as it can.</p>
           <div className="actions">
-            <button className="primary" onClick={() => void api.retry()}>
-              Try now
-            </button>
+            <Button onClick={() => void api.retry()}>Try now</Button>
           </div>
         </>
       );
