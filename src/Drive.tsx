@@ -7,17 +7,20 @@ import {
   EmptyMedia,
   EmptyTitle,
   Progress,
+  RevealSwap,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from '@anantui/react';
-import { ArrowDown, ArrowDownUp, ArrowUp } from 'lucide-react';
+import { ArrowDown, ArrowDownUp, ArrowUp, RefreshCw } from 'lucide-react';
+import { useState } from 'react';
 import { api, type Status, type Transfer } from './api';
 import { Halftone } from './Halftone';
 import { Pager, usePages } from './Pager';
-import { count, ErrorText, formatBytes, Hint, Row, Section, useAction, Working } from './ui';
+import type { useSync } from './sync';
+import { Changing, count, ErrorText, formatBytes, Hint, Row, Section, useAction, Working } from './ui';
 
 /** The drive itself: its letter fills with color when Windows has it. */
 function Hero({ status, transfers }: { status: Status; transfers: Transfer[] }) {
@@ -32,10 +35,10 @@ function Hero({ status, transfers }: { status: Status; transfers: Transfer[] }) 
     .map((value) => ({ value, label: `${value}:` }));
 
   const title = mounted
-    ? `Drive ${letter}: is ready.`
+    ? `Drive ${letter}: is ready`
     : mounting
       ? `Mounting drive ${letter}:`
-      : `Drive ${letter}: is not mounted.`;
+      : `Drive ${letter}: is not mounted`;
 
   return (
     <header className="@container relative isolate overflow-hidden border-b">
@@ -47,17 +50,16 @@ function Hero({ status, transfers }: { status: Status; transfers: Transfer[] }) 
       />
       <div className="mx-auto grid min-h-62 max-w-3xl content-center px-8 pt-4 pb-9">
         <div className="grid gap-5 @md:max-w-76">
-          <div className="text-[1.75rem]/8.5 font-semibold tracking-[-0.025em] text-balance">
-            <h1 aria-live="polite" className="text-heading">
-              {title}
+          <div className="grid gap-1.5">
+            <h1
+              aria-live="polite"
+              className="text-[1.75rem]/8.5 font-semibold tracking-[-0.025em] text-balance text-heading"
+            >
+              <Changing>{title}</Changing>
             </h1>
-            <p className="text-muted-foreground">
+            <p className="text-sm/5.5 text-muted-foreground tabular-nums">
               {stats.files > 0
-                ? // Keeps each number on the same line as what it counts.
-                  `${formatBytes(stats.bytes)} in ${count(stats.files, 'file')} and ${count(stats.folders, 'folder')}.`.replace(
-                    /(\d) /g,
-                    '$1\u00a0',
-                  )
+                ? `${formatBytes(stats.bytes)} in ${count(stats.files, 'file')}`
                 : 'Copy a file to the drive to upload it.'}
             </p>
           </div>
@@ -73,17 +75,17 @@ function Hero({ status, transfers }: { status: Status; transfers: Transfer[] }) 
               </Button>
             </>
           ) : mounted ? (
-            <div className="grid gap-2.5">
+            <div key="mounted" className="grid animate-appear gap-2.5">
               <div className="flex flex-wrap gap-2">
                 <Button onClick={() => run(api.openDrive)}>Open drive</Button>
                 <Button variant="secondary" disabled={busy} onClick={() => run(api.unmount)}>
                   Unmount
                 </Button>
               </div>
-              {uploading && <Hint>Wait for uploads before unmounting.</Hint>}
+              {uploading && <Hint className="animate-appear">Wait for uploads before unmounting.</Hint>}
             </div>
           ) : (
-            <div className="flex flex-wrap items-center gap-2">
+            <div key="unmounted" className="flex animate-appear flex-wrap items-center gap-2">
               <Button disabled={mounting} onClick={() => run(() => api.mount(null))}>
                 <Working on={mounting} />
                 Mount drive
@@ -123,7 +125,7 @@ function TransferItem({ transfer }: { transfer: Transfer }) {
   const Arrow = uploading ? ArrowUp : ArrowDown;
   const label = uploading ? 'Uploading' : 'Downloading';
   return (
-    <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-5 py-3.5 text-sm">
+    <li className="grid animate-appear grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-5 py-3.5 text-sm">
       <Arrow aria-hidden="true" className="size-4 text-info" />
       <span className="truncate font-medium" title={name}>
         {name}
@@ -142,19 +144,36 @@ function TransferItem({ transfer }: { transfer: Transfer }) {
   );
 }
 
-export function DrivePage({ status, transfers }: { status: Status; transfers: Transfer[] }) {
-  const { sync, unsaved } = status;
-  const { busy, error, run } = useAction();
-  const syncing = busy || !!sync.activity;
+/** Always the same size, so nothing beside it moves. The arrows finish their turn when it is done. */
+function SyncButton({ working, onClick }: { working: boolean; onClick: () => void }) {
+  const [turning, setTurning] = useState(working);
+  if (working && !turning) setTurning(true);
+  return (
+    <Button variant="secondary" disabled={working} onClick={onClick}>
+      <RefreshCw
+        aria-hidden="true"
+        className={turning ? 'animate-spin' : ''}
+        onAnimationIteration={() => setTurning(working)}
+      />
+      Sync now
+    </Button>
+  );
+}
+
+type DrivePageProps = { status: Status; sync: ReturnType<typeof useSync>; transfers: Transfer[] };
+
+export function DrivePage({ status, sync, transfers }: DrivePageProps) {
+  const { unsaved } = status;
+  const { lastAt } = status.sync;
   const uploads = transfers.filter((t) => t.direction === 'upload');
   const downloads = transfers.filter((t) => t.direction === 'download');
-  const { top, rows, pager } = usePages([...uploads, ...downloads]);
+  const { top, rows, turn, pager } = usePages([...uploads, ...downloads]);
   const state =
     sync.activity ??
     (unsaved
       ? 'Your latest changes will be saved to Telegram in a moment.'
-      : sync.lastAt
-        ? `Up to date at ${new Date(sync.lastAt).toLocaleTimeString([], { timeStyle: 'short' })}`
+      : lastAt
+        ? `Up to date at ${new Date(lastAt).toLocaleTimeString([], { timeStyle: 'short' })}`
         : 'Not checked yet');
   const moving = [
     uploads.length > 0 && `uploading ${count(uploads.length, 'file')}`,
@@ -164,45 +183,45 @@ export function DrivePage({ status, transfers }: { status: Status; transfers: Tr
     .join(', ');
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
+    <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
       <Hero status={status} transfers={transfers} />
       <div className="mx-auto grid max-w-3xl gap-6 px-8 pt-7 pb-10">
         <Section title={moving ? moving[0]!.toUpperCase() + moving.slice(1) : 'Transfers'}>
-          {transfers.length === 0 ? (
-            <Empty className="p-8! md:p-8!">
-              <EmptyHeader className="gap-1">
-                <EmptyMedia variant="icon" className="text-muted-foreground">
-                  <ArrowDownUp aria-hidden="true" className="size-5" />
-                </EmptyMedia>
-                <EmptyTitle className="text-sm">Nothing is moving</EmptyTitle>
-                <EmptyDescription className="text-[0.8125rem]">
-                  Files you copy to or from the drive appear here.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : (
-            <div ref={top}>
-              <ul className="divide-y dark:divide-white/8">
-                {rows.map((t) => (
-                  <TransferItem key={t.id} transfer={t} />
-                ))}
-              </ul>
-            </div>
-          )}
+          {/* Eases to its new height as files come and go. */}
+          <RevealSwap swapKey={transfers.length === 0 ? 'empty' : 'list'}>
+            {transfers.length === 0 ? (
+              <Empty className="p-8! md:p-8!">
+                <EmptyHeader className="gap-1">
+                  <EmptyMedia variant="icon" className="text-muted-foreground">
+                    <ArrowDownUp aria-hidden="true" className="size-5" />
+                  </EmptyMedia>
+                  <EmptyTitle className="text-sm">Nothing is moving</EmptyTitle>
+                  <EmptyDescription className="text-[0.8125rem]">
+                    Files you copy to or from the drive appear here.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              <div ref={top}>
+                <ul key={turn.key} className={`divide-y dark:divide-white/8 ${turn.motion}`}>
+                  {rows.map((t) => (
+                    <TransferItem key={t.id} transfer={t} />
+                  ))}
+                </ul>
+              </div>
+            )}
+          </RevealSwap>
           <Pager label="transfers" {...pager} />
         </Section>
         <Card className="gap-0 py-0">
           <Row
-            label={state}
+            label={<Changing>{state}</Changing>}
             hint="Syncing picks up files added from your phone and changes made on your other computers."
           >
-            <Button variant="secondary" disabled={syncing} onClick={() => run(api.syncNow)}>
-              <Working on={syncing} />
-              Sync now
-            </Button>
+            <SyncButton working={sync.working} onClick={() => void sync.start()} />
           </Row>
         </Card>
-        <ErrorText>{error ?? sync.error}</ErrorText>
+        <ErrorText>{sync.error}</ErrorText>
       </div>
     </div>
   );

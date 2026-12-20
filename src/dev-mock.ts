@@ -81,7 +81,25 @@ export function installMock() {
   }
   let logBytes = 184_000;
   let maximized = false;
+  let found = false;
   const changed = () => void emit('status', structuredClone(status));
+
+  // The engine answers first, then works. ?sync=fail has no connection.
+  const sync = async () => {
+    const steps = ['Checking folders', ...['Family', 'Design references', 'Saved Messages'].map((c) => `Importing from ${c}`)];
+    await new Promise((r) => setTimeout(r, 250));
+    if (query.get('sync') === 'fail') {
+      status.sync = { ...status.sync, activity: null, error: 'Could not reach Telegram.' };
+      return changed();
+    }
+    for (const activity of steps) {
+      status.sync = { ...status.sync, activity };
+      changed();
+      await new Promise((r) => setTimeout(r, 160));
+    }
+    status.sync = { activity: null, lastAt: Date.now(), error: null };
+    changed();
+  };
 
   mockWindows('main');
   const page = query.get('page');
@@ -96,15 +114,19 @@ export function installMock() {
           window.dispatchEvent(new Event('resize'));
           return undefined;
         case 'status':
-          return status;
+          return structuredClone(status);
+        case 'sync_now':
+          void sync();
+          return undefined;
         case 'transfers':
           return transfers;
         case 'chats':
           return structuredClone(chats);
         case 'channels': {
           // ?slow keeps looking forever, the way Telegram can seem to.
-          if (!(args as { fetch: boolean }).fetch) return structuredClone(channels.slice(0, 6));
+          if (!(args as { fetch: boolean }).fetch) return structuredClone(found ? channels : channels.slice(0, 6));
           if (query.has('slow')) return new Promise(() => {});
+          found = true;
           return structuredClone(channels);
         }
         case 'choose_channels': {

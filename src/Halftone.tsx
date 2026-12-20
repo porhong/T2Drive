@@ -1,19 +1,17 @@
 import { useEffect, useId, useState } from 'react';
 import type { Status, Transfer } from './api';
+import { centre, Eyes, PITCH } from './Eyes';
 
-const PITCH = 8;
 const COLS = 46;
 const ROWS = 34;
 const WIDTH = COLS * PITCH;
 const HEIGHT = ROWS * PITCH;
-/** The part of the field the letter is fitted into. */
-const BOX = { x: 136, y: 52, width: 200, height: 168 };
+/** The part of the field the letter is fitted into. The eyes are to the right of it. */
+const BOX = { x: 112, y: 52, width: 160, height: 168 };
 const FONT = '600 100px "Inter Variable"';
 
 type Cell = { x: number; y: number };
 type Dots = { letter: string; route: Cell[] };
-
-const centre = (cell: number) => (cell + 0.5) * PITCH;
 
 /** Draws the letter once, then turns how much ink each cell has into the size of its dot. */
 function sample(letter: string): Dots | null {
@@ -22,9 +20,8 @@ function sample(letter: string): Dots | null {
   canvas.height = HEIGHT;
   const pen = canvas.getContext('2d', { willReadFrequently: true });
   if (!pen) return null;
-  const text = `${letter}:`;
   pen.font = FONT;
-  const size = pen.measureText(text);
+  const size = pen.measureText(letter);
   const left = -size.actualBoundingBoxLeft;
   const inkWidth = size.actualBoundingBoxRight - left;
   const inkHeight = size.actualBoundingBoxAscent;
@@ -34,7 +31,7 @@ function sample(letter: string): Dots | null {
     BOX.y + (BOX.height + inkHeight * scale) / 2,
   );
   pen.scale(scale, scale);
-  pen.fillText(text, -left, 0);
+  pen.fillText(letter, -left, 0);
 
   const { data } = pen.getImageData(0, 0, WIDTH, HEIGHT);
   let path = '';
@@ -66,6 +63,9 @@ function sample(letter: string): Dots | null {
   return { letter: path, route };
 }
 
+/** Letters drawn before, so the Drive page has its letter from the first moment. */
+const drawn = new Map<string, Dots>();
+
 type HalftoneProps = {
   /** Without a letter, only the field of dots is drawn. */
   letter: string | null;
@@ -77,16 +77,19 @@ type HalftoneProps = {
 /** The drive letter as a halftone print: gray until Windows has the drive, then in color. */
 export function Halftone({ letter, state, moving, className }: HalftoneProps) {
   const id = useId();
-  const [dots, setDots] = useState<Dots | null>(null);
+  const [dots, setDots] = useState(() => (letter && drawn.get(letter)) || null);
 
   useEffect(() => {
     if (!letter) return;
     let stopped = false;
     const draw = () => {
-      if (!stopped) setDots(sample(letter));
+      if (stopped) return;
+      const next = drawn.get(letter) ?? sample(letter);
+      if (next) drawn.set(letter, next);
+      setDots(next);
     };
     // Without the font, the next one in line is drawn instead.
-    document.fonts.load(FONT, `${letter}:`).then(draw, draw);
+    document.fonts.load(FONT, letter).then(draw, draw);
     return () => {
       stopped = true;
     };
@@ -115,6 +118,7 @@ export function Halftone({ letter, state, moving, className }: HalftoneProps) {
         <>
           <path d={dots.letter} className="fill-(--dot-idle)" />
           <path d={dots.letter} fill={`url(#${id}-live)`} className="halftone-live" />
+          <Eyes state={state ?? 'unmounted'} moving={moving} />
           {moving && (
             <g className="halftone-route">
               {dots.route.map(({ x, y }, i) => (

@@ -13,8 +13,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@anantui/react';
-import { useEffect, useState } from 'react';
-import { api, type Settings, type Status } from './api';
+import { useCallback, useEffect, useState } from 'react';
+import { api, messageOf, type Settings, type Status } from './api';
 import { ClearData } from './ClearData';
 import { ErrorText, formatBytes, Hint, Page, Row, Section, Switch, useAction, Working } from './ui';
 
@@ -31,21 +31,40 @@ function interval(minutes: number): string {
   return minutes < 60 ? `Every ${minutes} minutes` : minutes === 60 ? 'Every hour' : `Every ${minutes / 60} hours`;
 }
 
-export function SettingsPage({ status, uploading }: { status: Status; uploading: boolean }) {
+/** What Windows knows rather than T2Drive's settings. Read before the page opens, and again then. */
+export function useComputer() {
+  const [autostart, setAutostart] = useState<boolean | null>(null);
+  const [logBytes, setLogBytes] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const refresh = useCallback(async () => {
+    try {
+      const [starts, size] = await Promise.all([api.autostart(), api.logSize()]);
+      setAutostart(starts);
+      setLogBytes(size);
+      setError(null);
+    } catch (e) {
+      setError(messageOf(e));
+    }
+  }, []);
+  useEffect(() => void refresh(), [refresh]);
+  return { autostart, setAutostart, logBytes, setLogBytes, error, refresh };
+}
+
+type SettingsPageProps = {
+  status: Status;
+  computer: ReturnType<typeof useComputer>;
+  uploading: boolean;
+};
+
+export function SettingsPage({ status, computer, uploading }: SettingsPageProps) {
+  const { autostart, setAutostart, logBytes, setLogBytes, refresh } = computer;
   const { settings, user, previewBytes } = status;
   const { busy, error, run } = useAction();
   const signOut = useAction();
   const [leaving, setLeaving] = useState(false);
-  const [autostart, setAutostart] = useState<boolean | null>(null);
-  const [logBytes, setLogBytes] = useState<number | null>(null);
   const save = (change: Partial<Settings>) => void run(() => api.updateSettings({ ...settings, ...change }));
 
-  useEffect(() => {
-    void run(async () => {
-      setAutostart(await api.autostart());
-      setLogBytes(await api.logSize());
-    });
-  }, [run]);
+  useEffect(() => void refresh(), [refresh]);
 
   const cacheItems = withCurrent(CACHE_SIZES, settings.diskCacheGb).map((gb) => ({
     value: gb,
@@ -65,7 +84,7 @@ export function SettingsPage({ status, uploading }: { status: Status; uploading:
 
   return (
     <Page title="Settings">
-      <ErrorText>{error}</ErrorText>
+      <ErrorText>{error ?? computer.error}</ErrorText>
       <Section title="Starting up">
         <Switch
           label="Start T2Drive when I sign in to Windows"

@@ -25,6 +25,9 @@
   --dot-idle: #c3c5ce;
   --dot-top: #44b48b;
   --dot-bottom: #7ea7e9;
+  --eye-top: #44b48b;
+  --eye-bottom: #5f9fca;
+  --pupil: #111a4a;
   --route: #1e4199;
 }
 
@@ -44,11 +47,67 @@
   --dot-idle: #3b3e47;
   --dot-top: #7ce5a8;
   --dot-bottom: #4575cd;
+  --eye-top: #7ce5a8;
+  --eye-bottom: #5b98cf;
+  --pupil: #111a4a;
   --route: #c4d6f2;
 }
 
 @theme inline {
   --color-heading: var(--heading);
+}
+
+/*
+ * Motion answers something the person did, or shows what changed. It uses AnantUI's timings, which
+ * also switch it off when Windows is set to show fewer animations. Unlike AnantUI's own versions,
+ * these let go of the element at the end, so text stays sharp.
+ */
+@theme {
+  --animate-appear: fade-in var(--duration-reveal) ease;
+  --animate-vanish: vanish var(--duration-reveal) ease forwards;
+  --animate-enter: enter-up var(--duration-moderate) var(--ease-out-quint);
+  --animate-turn-next: turn-next var(--duration-moderate) var(--ease-out-quint);
+  --animate-turn-back: turn-back var(--duration-moderate) var(--ease-out-quint);
+}
+
+/* Opening another page fades only the page: see turnPage in App.tsx. */
+:root {
+  view-transition-name: none;
+}
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(page),
+::view-transition-new(page) {
+  animation-duration: var(--duration-moderate);
+  animation-timing-function: var(--ease-standard);
+}
+
+@keyframes vanish {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes turn-next {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+
+@keyframes turn-back {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+}
+
+/* Buttons give a little when pressed. These are the ones AnantUI draws; links in text stay put. */
+@media (prefers-reduced-motion: no-preference) {
+  button.transition-all:not(.inline\!):active {
+    scale: 0.97;
+  }
 }
 
 body {

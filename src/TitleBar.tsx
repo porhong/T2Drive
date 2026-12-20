@@ -9,7 +9,7 @@ export const BAR = 'h-11 shrink-0';
 
 export function Brand() {
   return (
-    <div className="flex items-center gap-2.5 pl-2">
+    <div className="flex shrink-0 items-center gap-2.5 pl-2">
       <img src={icon} alt="" draggable={false} className="size-6" />
       <span className="text-[0.9375rem] font-semibold tracking-[-0.015em] text-heading">T2Drive</span>
     </div>

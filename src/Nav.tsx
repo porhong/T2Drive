@@ -20,7 +20,7 @@ import { FolderOpen, HardDrive, Hash, Import, LockKeyhole, PanelLeft, Settings }
 import { useCallback, useEffect, useState } from 'react';
 import { api, type Status, type Transfer } from './api';
 import { BAR, Brand } from './TitleBar';
-import { count } from './ui';
+import { Changing, count } from './ui';
 
 const PAGES = [
   { id: 'drive', label: 'Drive', Icon: HardDrive },
@@ -36,6 +36,8 @@ type NavProps = {
   page: PageId;
   onPage: (page: PageId) => void;
   status: Status;
+  /** What syncing is doing, if anything. */
+  activity: string | null;
   transfers: Transfer[];
 };
 
@@ -61,7 +63,7 @@ function useCollapsed() {
 type DriveStatusProps = Omit<NavProps, 'onPage'> & { collapsed: boolean; onOpen: () => void };
 
 /** The drive and what it is doing, in view on every page. */
-function DriveStatus({ page, status, transfers, collapsed, onOpen }: DriveStatusProps) {
+function DriveStatus({ page, status, activity, transfers, collapsed, onOpen }: DriveStatusProps) {
   const { drive, settings, sync } = status;
   const letter = drive.letter ?? settings.letter;
   const uploads = transfers.filter((t) => t.direction === 'upload').length;
@@ -78,7 +80,10 @@ function DriveStatus({ page, status, transfers, collapsed, onOpen }: DriveStatus
       ? `Uploading ${count(uploads, 'file')}`
       : transfers.length > 0
         ? `Downloading ${count(transfers.length, 'file')}`
-        : (sync.activity ?? (sync.error ? 'Could not sync' : null));
+        : (activity ?? (sync.error ? 'Could not sync' : null));
+  // Still there while its line closes.
+  const [lastDoing, setLastDoing] = useState(doing);
+  if (doing && doing !== lastDoing) setLastDoing(doing);
   const dot = <StatusDot tone={tone} pulse={drive.state === 'mounting'} />;
 
   if (collapsed) {
@@ -106,15 +111,23 @@ function DriveStatus({ page, status, transfers, collapsed, onOpen }: DriveStatus
   }
 
   return (
-    <div className="flex min-h-9 items-center gap-2.5 pl-2 text-[0.8125rem]/4.5">
-      <span className={doing ? 'mt-1.25 flex self-start' : 'flex'}>{dot}</span>
+    <div className="flex min-h-9 animate-appear items-center gap-2.5 pl-2 text-[0.8125rem]/4.5">
       <div className="min-w-0 flex-1 whitespace-nowrap">
-        <p className="truncate font-medium">{text}</p>
-        {doing && (
-          <p className="truncate text-muted-foreground" title={doing}>
-            {doing}
+        <div className="flex items-center gap-2.5">
+          {dot}
+          <p className="min-w-0 flex-1 font-medium">
+            <Changing className="truncate">{text}</Changing>
           </p>
-        )}
+        </div>
+        {/* Opens and closes, so the line above slides instead of jumping. */}
+        <div
+          aria-hidden={!doing}
+          className={`grid pl-4.5 text-muted-foreground transition-[grid-template-rows,opacity] duration-(--duration-moderate) ease-out-quint ${doing ? 'grid-rows-[1fr]' : 'grid-rows-[0fr] opacity-0'}`}
+        >
+          <p className="min-h-0 min-w-0 overflow-hidden" title={doing ?? undefined}>
+            {lastDoing && <Changing className="truncate">{lastDoing}</Changing>}
+          </p>
+        </div>
       </div>
       {page !== 'drive' && drive.state === 'mounted' && (
         <Button
@@ -135,7 +148,7 @@ function DriveStatus({ page, status, transfers, collapsed, onOpen }: DriveStatus
  * The sidebar, which can shrink to its icons. AnantUI's own way of collapsing hides it completely
  * in windows under 1024 px, and T2Drive's usually is.
  */
-export function Nav({ page, onPage, status, transfers }: NavProps) {
+export function Nav({ page, onPage, status, activity, transfers }: NavProps) {
   const { collapsed, toggle } = useCollapsed();
   const action = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
 
@@ -145,19 +158,26 @@ export function Nav({ page, onPage, status, transfers }: NavProps) {
         collapsible="none"
         data-collapsible={collapsed ? 'icon' : ''}
         // 49 px: an icon button, the space around it and the border. Icons stay where they are.
-        className="group w-54 shrink-0 overflow-hidden border-r transition-[width] duration-200 ease-out data-[collapsible=icon]:w-12.25"
+        className="group w-54 shrink-0 overflow-hidden border-r transition-[width] duration-(--duration-moderate) ease-drawer data-[collapsible=icon]:w-12.25"
       >
         <SidebarHeader
           data-tauri-drag-region="deep"
-          className={`${BAR} flex-row items-center justify-between py-0`}
+          className={`${BAR} relative flex-row items-center py-0`}
         >
-          {!collapsed && <Brand />}
+          <div
+            aria-hidden={collapsed}
+            className="transition-opacity duration-(--duration-fast) group-data-[collapsible=icon]:opacity-0"
+          >
+            <Brand />
+          </div>
           <Tooltip>
             <TooltipTrigger
               render={
                 <Button
                   variant="ghost"
                   size="icon-sm"
+                  // Follows the edge of the sidebar while that moves.
+                  className="absolute right-2"
                   aria-label={action}
                   aria-expanded={!collapsed}
                   aria-keyshortcuts="Control+B"
@@ -174,7 +194,15 @@ export function Nav({ page, onPage, status, transfers }: NavProps) {
         </SidebarHeader>
         <SidebarContent>
           <SidebarGroup>
-            <nav aria-label="T2Drive">
+            <nav aria-label="T2Drive" className="relative">
+              {/* Slides to the open page, in place of AnantUI's highlight on each button. */}
+              <span
+                aria-hidden="true"
+                data-slot="nav-highlight"
+                className="absolute inset-x-0 top-0 h-8 rounded-md bg-sidebar-accent transition-[translate] duration-(--duration-spring-snappy) ease-spring-snappy"
+                // Each button is 2rem high, with 0.25rem between them.
+                style={{ translate: `0 ${PAGES.findIndex(({ id }) => id === page) * 2.25}rem` }}
+              />
               <SidebarMenu>
                 {PAGES.map(({ id, label, Icon }) => {
                   const locked = id === 'encryption' && status.encryption === 'locked';
@@ -186,6 +214,7 @@ export function Nav({ page, onPage, status, transfers }: NavProps) {
                             <SidebarMenuButton
                               id={`page-${id}`}
                               isActive={page === id}
+                              className="before:hidden"
                               onClick={() => onPage(id)}
                             />
                           }
@@ -216,6 +245,7 @@ export function Nav({ page, onPage, status, transfers }: NavProps) {
           <DriveStatus
             page={page}
             status={status}
+            activity={activity}
             transfers={transfers}
             collapsed={collapsed}
             onOpen={() => onPage('drive')}

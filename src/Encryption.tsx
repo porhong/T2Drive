@@ -1,4 +1,4 @@
-import { Alert, AlertDescription, AlertTitle, Button } from '@anantui/react';
+import { Alert, AlertDescription, AlertTitle, Button, RevealSwap } from '@anantui/react';
 import { TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { api, type Status } from './api';
@@ -17,6 +17,7 @@ export function EncryptionPage({ status }: { status: Status }) {
   if (encryption === 'none') {
     return (
       <Page
+        key="none"
         title="Encryption"
         intro="With a password set, the contents of new files are encrypted on this computer before they are uploaded. Telegram, or anyone who gets into your account, cannot read them."
       >
@@ -55,6 +56,7 @@ export function EncryptionPage({ status }: { status: Status }) {
   if (encryption === 'locked') {
     return (
       <Page
+        key="locked"
         title="Encryption"
         intro="This drive is encrypted, and this computer does not have the key yet. Enter the password you chose when you turned encryption on. You only need to do this once here."
       >
@@ -71,6 +73,7 @@ export function EncryptionPage({ status }: { status: Status }) {
 
   return (
     <Page
+      key="set"
       title="Encryption"
       intro="Encrypted files can only be opened through T2Drive. File and folder names are not encrypted."
     >
@@ -83,31 +86,33 @@ export function EncryptionPage({ status }: { status: Status }) {
           disabled={busy}
           onChange={(on) => run(() => api.setEncrypting(on))}
         />
-        {changing ? (
-          <Block>
-            <Form
-              action="Change password"
-              busyLabel="Changing password"
-              done={() => setChanging(false)}
-              submit={async (v) => api.changePassword(v.old ?? '', matching(v.password, v.repeat))}
-              secondary={
-                <Button variant="ghost" onClick={() => setChanging(false)}>
-                  Cancel
-                </Button>
-              }
-            >
-              <Field label="Current password" name="old" type="password" autoComplete="off" autoFocus />
-              <Field label="New password" name="password" type="password" autoComplete="new-password" minLength={8} hint="At least 8 characters." />
-              <Field label="Repeat new password" name="repeat" type="password" autoComplete="new-password" />
-            </Form>
-          </Block>
-        ) : (
-          <Row label="Password" hint="Computers that are already unlocked stay unlocked.">
-            <Button variant="secondary" onClick={() => setChanging(true)}>
-              Change password
-            </Button>
-          </Row>
-        )}
+        <RevealSwap swapKey={changing ? 'form' : 'row'}>
+          {changing ? (
+            <Block>
+              <Form
+                action="Change password"
+                busyLabel="Changing password"
+                done={() => setChanging(false)}
+                submit={async (v) => api.changePassword(v.old ?? '', matching(v.password, v.repeat))}
+                secondary={
+                  <Button variant="ghost" onClick={() => setChanging(false)}>
+                    Cancel
+                  </Button>
+                }
+              >
+                <Field label="Current password" name="old" type="password" autoComplete="off" autoFocus />
+                <Field label="New password" name="password" type="password" autoComplete="new-password" minLength={8} hint="At least 8 characters." />
+                <Field label="Repeat new password" name="repeat" type="password" autoComplete="new-password" />
+              </Form>
+            </Block>
+          ) : (
+            <Row label="Password" hint="Computers that are already unlocked stay unlocked.">
+              <Button variant="secondary" onClick={() => setChanging(true)}>
+                Change password
+              </Button>
+            </Row>
+          )}
+        </RevealSwap>
       </Section>
     </Page>
   );

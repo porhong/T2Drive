@@ -1,13 +1,15 @@
 import { SidebarProvider } from '@anantui/react';
 import { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { api, follow, type Status, type Transfer } from './api';
-import { ChannelsPage, ImportPage } from './chats';
+import { ChannelsPage, ImportPage, useChannels, useChats } from './chats';
 import { ClearData } from './ClearData';
 import { DrivePage } from './Drive';
 import { EncryptionPage } from './Encryption';
 import { Nav, type PageId } from './Nav';
-import { SettingsPage } from './Settings';
+import { SettingsPage, useComputer } from './Settings';
 import { SignIn } from './SignIn';
+import { useSync } from './sync';
 import { DragStrip, WindowControls } from './TitleBar';
 
 export function App() {
@@ -22,7 +24,6 @@ export function App() {
 function Screen() {
   const [status, setStatus] = useState<Status | null>(null);
   const [transfers, setTransfers] = useState<Transfer[]>([]);
-  const [page, setPage] = useState<PageId>('drive');
 
   useEffect(() => follow('status', api.status, setStatus), []);
   useEffect(() => follow('transfers', api.transfers, setTransfers), []);
@@ -38,18 +39,55 @@ function Screen() {
     );
   }
 
+  return <Pages status={status} transfers={transfers} />;
+}
+
+/**
+ * Fades from one page to the next. The browser keeps a picture of the old page until the new one
+ * is drawn, so there is never an empty moment in between. The sidebar is not part of it.
+ */
+function turnPage(change: () => void) {
+  const swap = () => {
+    flushSync(change);
+    // A page opens complete. Only what changes on it afterwards has motion of its own.
+    for (const motion of document.querySelector('main')?.getAnimations({ subtree: true }) ?? []) {
+      if (Number.isFinite(Number(motion.effect?.getComputedTiming().endTime))) motion.finish();
+    }
+  };
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return swap();
+  // Opening a third page before the fade is over cuts it short, which is not a problem.
+  document.startViewTransition(swap).ready.catch(() => {});
+}
+
+/** The sidebar and the open page. What the pages list is kept here, so it is there when they open. */
+function Pages({ status, transfers }: { status: Status; transfers: Transfer[] }) {
+  const [page, setPage] = useState<PageId>('drive');
+  const channels = useChannels();
+  const chats = useChats();
+  const computer = useComputer();
+  const sync = useSync(status);
   const uploading = transfers.some((t) => t.direction === 'upload');
+  const open = (next: PageId) => {
+    if (next !== page) turnPage(() => setPage(next));
+  };
 
   return (
-    <SidebarProvider>
-      <Nav page={page} onPage={setPage} status={status} transfers={transfers} />
-      <main key={page} className="flex min-w-0 flex-1 flex-col">
+    <SidebarProvider className="animate-appear">
+      <Nav page={page} onPage={open} status={status} activity={sync.activity} transfers={transfers} />
+      <main className="flex min-w-0 flex-1 flex-col">
         <DragStrip />
-        {page === 'drive' && <DrivePage status={status} transfers={transfers} />}
-        {page === 'channels' && <ChannelsPage status={status} uploading={uploading} />}
-        {page === 'import' && <ImportPage status={status} />}
-        {page === 'encryption' && <EncryptionPage status={status} />}
-        {page === 'settings' && <SettingsPage status={status} uploading={uploading} />}
+        {/* Its own background, so what both pages have in common does not dim halfway. */}
+        <div className="flex min-h-0 flex-1 flex-col bg-background [view-transition-name:page]">
+          {page === 'drive' && <DrivePage status={status} sync={sync} transfers={transfers} />}
+          {page === 'channels' && (
+            <ChannelsPage status={status} choices={channels} uploading={uploading} />
+          )}
+          {page === 'import' && <ImportPage status={status} choices={chats} />}
+          {page === 'encryption' && <EncryptionPage status={status} />}
+          {page === 'settings' && (
+            <SettingsPage status={status} computer={computer} uploading={uploading} />
+          )}
+        </div>
       </main>
     </SidebarProvider>
   );

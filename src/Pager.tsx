@@ -28,6 +28,7 @@ export function usePages<T>(items: T[]) {
   const top = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState(savedSize);
   const [wanted, setWanted] = useState(1);
+  const [motion, setMotion] = useState('');
   const last = Math.max(1, Math.ceil(items.length / size));
   // The list can get shorter at any time.
   const page = Math.min(wanted, last);
@@ -46,17 +47,27 @@ export function usePages<T>(items: T[]) {
     top,
     rows: items.slice(start, start + size),
     paged: last > 1,
-    first: () => setWanted(1),
+    /** For the list itself: the key replays the motion, which comes from the side turned to. */
+    turn: { key: `${page} ${size}`, motion },
+    first: () => {
+      setMotion('');
+      setWanted(1);
+    },
     pager: {
       total: items.length,
       start,
       size,
       page,
       last,
-      onPage: (next: number) => move(() => setWanted(next)),
+      onPage: (next: number) =>
+        move(() => {
+          setMotion(next > page ? 'animate-turn-next' : next < page ? 'animate-turn-back' : '');
+          setWanted(next);
+        }),
       onSize: (next: number) => {
         localStorage.setItem('rows', String(next));
         move(() => {
+          setMotion('animate-appear');
           setSize(next);
           // Stay where the first row in view is.
           setWanted(Math.floor(start / next) + 1);

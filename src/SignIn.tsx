@@ -19,7 +19,7 @@ type LayoutProps = {
 function Layout({ title, intro, children, card, letter, state = 'unmounted' }: LayoutProps) {
   return (
     <div className="grid flex-1 grid-cols-[minmax(0,1fr)_17rem] items-center gap-8 md:grid-cols-[minmax(0,1fr)_23rem]">
-      <div className="grid gap-5">
+      <div key={title} className="grid animate-enter gap-5">
         <div className="grid gap-2">
           <h1 className="text-[1.75rem]/8.5 font-semibold tracking-[-0.025em] text-balance text-heading">
             {title}
@@ -42,7 +42,7 @@ function Layout({ title, intro, children, card, letter, state = 'unmounted' }: L
 
 function QrCode({ qr }: { qr: Qr | null }) {
   // Always dark on white, because phones cannot read it the other way around.
-  const frame = 'size-60 rounded-xl bg-white p-2 shadow-dialog ring-1 ring-black/5 max-md:size-56';
+  const frame = 'size-60 animate-appear rounded-xl bg-white p-2 shadow-dialog ring-1 ring-black/5 max-md:size-56';
   if (!qr) {
     return (
       <div className={`${frame} grid place-content-center justify-items-center gap-3 text-sm text-[#575a64]`} role="status">

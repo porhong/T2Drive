@@ -71,12 +71,51 @@ export function useAction() {
 
 /** Shows that the button it is in is working. The button's text says the same. */
 export function Working({ on }: { on: boolean }) {
-  return on ? <Spinner aria-hidden="true" className="size-4 text-current" /> : null;
+  return (
+    // Makes room for itself, so the button grows instead of jumping. -mr-2 cancels the button's gap.
+    <span
+      data-on={on || undefined}
+      className="-mr-2 flex w-0 overflow-hidden opacity-0 transition-[width,margin,opacity] duration-(--duration-moderate) ease-out-quint data-on:mr-0 data-on:w-4 data-on:opacity-100"
+    >
+      {on && <Spinner aria-hidden="true" className="size-4 text-current" />}
+    </span>
+  );
+}
+
+/**
+ * Text that fades over to what it says next, with no empty moment in between. New numbers in the
+ * same sentence do not count.
+ */
+export function Changing({ children, className = '' }: { children: string; className?: string }) {
+  const key = children.replace(/\d[\d.,:]*/g, '');
+  const [now, setNow] = useState({ key, text: children });
+  const [old, setOld] = useState<typeof now | null>(null);
+  if (now.text !== children) {
+    if (now.key !== key) setOld(now);
+    setNow({ key, text: children });
+  }
+  return (
+    <span className="relative block">
+      <span key={key} className={`block ${className} ${old ? 'animate-appear' : ''}`}>
+        {children}
+      </span>
+      {old && (
+        <span
+          key={`old ${old.key}`}
+          aria-hidden="true"
+          className={`absolute inset-x-0 top-0 animate-vanish ${className}`}
+          onAnimationEnd={() => setOld(null)}
+        >
+          {old.text}
+        </span>
+      )}
+    </span>
+  );
 }
 
 export function ErrorText({ children }: { children: string | null | undefined }) {
   return children ? (
-    <Alert variant="destructive" className="select-text">
+    <Alert key={children} variant="destructive" className="animate-enter select-text">
       <CircleAlert aria-hidden="true" />
       <AlertDescription className="opacity-100">{children}</AlertDescription>
     </Alert>
@@ -102,8 +141,8 @@ type PageProps = {
 export function Page({ title, intro, children, footer }: PageProps) {
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto grid max-w-3xl gap-8 px-8 pt-4 pb-10">
+      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+        <div className="mx-auto grid max-w-3xl animate-enter gap-8 px-8 pt-4 pb-10">
           <header className="grid gap-1.5">
             <h1 className="text-2xl/8 font-semibold tracking-[-0.02em] text-heading">{title}</h1>
             {intro && (
@@ -115,7 +154,7 @@ export function Page({ title, intro, children, footer }: PageProps) {
       </div>
       {footer && (
         <div className="border-t bg-card">
-          <div className="mx-auto flex max-w-3xl items-center gap-4 px-8 py-3">{footer}</div>
+          <div className="mx-auto flex max-w-3xl animate-appear items-center gap-4 px-8 py-3">{footer}</div>
         </div>
       )}
     </>
@@ -276,11 +315,11 @@ export function Switch({ label, hint, checked, disabled, onChange }: SwitchProps
   );
 }
 
-export function Row({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+export function Row({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children: ReactNode }) {
   return (
     <UiField orientation="horizontal" className={ROW}>
       <FieldContent>
-        <FieldTitle>{label}</FieldTitle>
+        <FieldTitle className="w-full *:flex-1">{label}</FieldTitle>
         {hint && (
           <FieldDescription className="text-[0.8125rem] text-pretty!">{hint}</FieldDescription>
         )}

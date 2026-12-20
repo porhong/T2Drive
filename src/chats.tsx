@@ -19,7 +19,7 @@ import { Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, messageOf, type ChannelChoice, type ChatChoice, type Status } from './api';
 import { Pager, usePages } from './Pager';
-import { count, ErrorText, Hint, Page, useAction, Working } from './ui';
+import { Changing, count, ErrorText, Hint, Page, useAction, Working } from './ui';
 
 type Item = { id: string; title: string; note: string; on: boolean };
 
@@ -33,6 +33,8 @@ type PickerProps = {
   items: Item[];
   selected: Set<string>;
   disabled: boolean;
+  /** Telegram is being asked for more. */
+  looking: boolean;
   onChange: (selected: Set<string>) => void;
 };
 
@@ -40,13 +42,13 @@ type PickerProps = {
  * A searchable list of checkboxes, in pages. The first checkbox acts on the page in view, and the
  * buttons beside it on everything the search finds.
  */
-function Picker({ searchLabel, what, adding, removing, items, selected, disabled, onChange }: PickerProps) {
+function Picker({ searchLabel, what, adding, removing, items, selected, disabled, looking, onChange }: PickerProps) {
   const [search, setSearch] = useState('');
   const wanted = search.trim().toLocaleLowerCase();
   // What is already chosen comes first, so it is not lost on a later page.
   const ordered = useMemo(() => [...items].sort((a, b) => Number(b.on) - Number(a.on)), [items]);
   const found = ordered.filter((i) => i.title.toLocaleLowerCase().includes(wanted));
-  const { top, rows, paged, first, pager } = usePages(found);
+  const { top, rows, paged, turn, first, pager } = usePages(found);
   const ticked = rows.filter((i) => selected.has(i.id)).length;
   const tickedFound = found.filter((i) => selected.has(i.id)).length;
   const setAll = (on: boolean, changed: Item[]) => {
@@ -75,6 +77,17 @@ function Picker({ searchLabel, what, adding, removing, items, selected, disabled
               first();
             }}
           />
+          {looking && (
+            <InputGroupAddon
+              align="inline-end"
+              role="status"
+              title="Telegram can take a few minutes. You can already use this list."
+              className="animate-appear text-[0.8125rem] font-normal"
+            >
+              <Spinner aria-hidden="true" className="size-4 text-info" />
+              Looking for more
+            </InputGroupAddon>
+          )}
         </InputGroup>
       </div>
       <div className="flex min-h-10 items-center gap-1 border-y bg-muted/50 pr-3 pl-5 text-[0.8125rem] text-muted-foreground dark:border-white/8">
@@ -114,7 +127,7 @@ function Picker({ searchLabel, what, adding, removing, items, selected, disabled
       {rows.length === 0 ? (
         <Hint className="px-5 py-4">Nothing matches that name.</Hint>
       ) : (
-        <ul className="divide-y dark:divide-white/8">
+        <ul key={turn.key} className={`divide-y dark:divide-white/8 ${turn.motion}`}>
           {rows.map((item) => {
             const { id, title, note, on } = item;
             const ticking = selected.has(id);
@@ -134,7 +147,10 @@ function Picker({ searchLabel, what, adding, removing, items, selected, disabled
                       {note}
                     </span>
                   ) : (
-                    <span className="text-[0.8125rem] font-medium text-accent-foreground">
+                    <span
+                      key={String(ticking)}
+                      className="animate-appear text-[0.8125rem] font-medium text-accent-foreground"
+                    >
                       {ticking ? adding : removing}
                     </span>
                   )}
@@ -150,8 +166,8 @@ function Picker({ searchLabel, what, adding, removing, items, selected, disabled
 }
 
 /**
- * A list to choose from. Shows what T2Drive knows at once, then looks in Telegram for more, which
- * can take minutes. `load` and `isOn` must not change between renders.
+ * A list to choose from. Has what T2Drive knows before its page opens. `look` then asks Telegram
+ * for more, which can take minutes. `load` and `isOn` must not change between renders.
  */
 function useChoices<T extends { id: string }>(
   load: (fetch: boolean) => Promise<T[]>,
@@ -183,21 +199,39 @@ function useChoices<T extends { id: string }>(
     [load, isOn],
   );
 
-  useEffect(() => {
+  // A problem here is shown when the page opens and asks again.
+  useEffect(() => void refresh(false).catch(() => {}), [refresh]);
+
+  const asking = useRef(false);
+  const look = useCallback(() => {
+    // Coming back to the page does not ask Telegram again while it is still answering.
+    if (asking.current) return;
+    asking.current = true;
+    setLooking(true);
     void refresh(false)
       .then(() => refresh(true))
-      .catch((e) => setError(messageOf(e)))
-      .finally(() => setLooking(false));
+      .then(
+        () => setError(null),
+        (e) => setError(messageOf(e)),
+      )
+      .finally(() => {
+        asking.current = false;
+        setLooking(false);
+      });
   }, [refresh]);
 
-  return { items, selected, setSelected, looking, error, refresh };
+  return { items, selected, setSelected, looking, error, refresh, look };
 }
 
+export const useChannels = () => useChoices(api.channels, onDrive);
+export const useChats = () => useChoices(api.chats, isImported);
+
+/** In place of a list that has nothing in it yet. */
 function Looking({ what }: { what: string }) {
   return (
     <div className="flex gap-2.5" role="status">
       <Spinner aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-info" />
-      <Hint>{`Looking for more ${what}. Telegram can take a few minutes. You can already use this list.`}</Hint>
+      <Hint>{`Looking for ${what}. Telegram can take a few minutes.`}</Hint>
     </div>
   );
 }
@@ -211,9 +245,15 @@ function place(path: string | null): string {
 
 const onDrive = (channel: ChannelChoice) => channel.path !== null;
 
-export function ChannelsPage({ status, uploading }: { status: Status; uploading: boolean }) {
-  const choices = useChoices(api.channels, onDrive);
-  const { items: channels, selected, setSelected, looking } = choices;
+type ChannelsPageProps = {
+  status: Status;
+  choices: ReturnType<typeof useChannels>;
+  uploading: boolean;
+};
+
+export function ChannelsPage({ status, choices, uploading }: ChannelsPageProps) {
+  const { items: channels, selected, setSelected, looking, look } = choices;
+  useEffect(look, [look]);
   const [saved, setSaved] = useState(false);
   const { busy, error, run } = useAction();
   const letter = status.drive.letter ?? status.settings.letter;
@@ -249,20 +289,22 @@ export function ChannelsPage({ status, uploading }: { status: Status; uploading:
             {busy ? 'Updating drive' : 'Update drive'}
           </Button>
           <Hint role="status" className="min-w-0 flex-1">
-            {uploading
-              ? 'Wait for uploads to finish first.'
-              : changes.length > 0
-                ? `${changes.join(', ')}.`
-                : saved
-                  ? 'Drive updated. Files in newly added channels appear as they are found.'
-                  : 'No changes to make.'}
+            <Changing>
+              {uploading
+                ? 'Wait for uploads to finish first.'
+                : changes.length > 0
+                  ? `${changes.join(', ')}.`
+                  : saved
+                    ? 'Drive updated. Files in newly added channels appear as they are found.'
+                    : 'No changes to make.'}
+            </Changing>
           </Hint>
         </>
       }
     >
       <div className="grid gap-4">
         <ErrorText>{error ?? choices.error}</ErrorText>
-        {looking && <Looking what="channels" />}
+        {looking && items.length === 0 && <Looking what="channels" />}
         {items.length > 0 ? (
           <Picker
             searchLabel="Find a channel"
@@ -272,6 +314,7 @@ export function ChannelsPage({ status, uploading }: { status: Status; uploading:
             items={items}
             selected={selected}
             disabled={busy}
+            looking={looking}
             onChange={(next) => {
               setSaved(false);
               setSelected(next);
@@ -324,9 +367,11 @@ const KIND = { saved: 'Your own notes', channel: 'Channel', group: 'Group' };
 
 const isImported = (chat: ChatChoice) => chat.selected;
 
-export function ImportPage({ status }: { status: Status }) {
-  const choices = useChoices(api.chats, isImported);
-  const { items: chats, selected, setSelected, looking } = choices;
+type ImportPageProps = { status: Status; choices: ReturnType<typeof useChats> };
+
+export function ImportPage({ status, choices }: ImportPageProps) {
+  const { items: chats, selected, setSelected, looking, look } = choices;
+  useEffect(look, [look]);
   const [saved, setSaved] = useState(false);
   const { busy, error, run } = useAction();
 
@@ -361,20 +406,22 @@ export function ImportPage({ status }: { status: Status }) {
             {busy ? 'Saving' : 'Import selected chats'}
           </Button>
           <Hint role="status" className="min-w-0 flex-1">
-            {changes
-              ? `${changes}.`
-              : saved
-                ? 'Import started. New files appear in the Telegram folder.'
-                : minutes
-                  ? `Checks for new files every ${count(minutes, 'minute')}.`
-                  : 'Checks for new files when you choose Sync now.'}
+            <Changing>
+              {changes
+                ? `${changes}.`
+                : saved
+                  ? 'Import started. New files appear in the Telegram folder.'
+                  : minutes
+                    ? `Checks for new files every ${count(minutes, 'minute')}.`
+                    : 'Checks for new files when you choose Sync now.'}
+            </Changing>
           </Hint>
         </>
       }
     >
       <div className="grid gap-4">
         <ErrorText>{error ?? choices.error}</ErrorText>
-        {looking && <Looking what="chats" />}
+        {looking && items.length === 0 && <Looking what="chats" />}
         {items.length > 0 && (
           <Picker
             searchLabel="Find a chat"
@@ -384,6 +431,7 @@ export function ImportPage({ status }: { status: Status }) {
             items={items}
             selected={selected}
             disabled={busy}
+            looking={looking}
             onChange={(next) => {
               setSaved(false);
               setSelected(next);
