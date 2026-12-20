@@ -7,10 +7,13 @@ It is a Tauri v2 app with a Rust core and a React window. Windows 10 and 11, 64-
 
 ## Set up
 
-1. Install T2Drive. Windows asks for permission to add WinFsp, the driver that makes drive letters
-   possible.
+1. Download the installer from [Releases](https://github.com/porhong/T2Drive/releases) and run it.
+   Windows asks for permission to add WinFsp, the driver that makes drive letters possible.
 2. Create a free API key at https://my.telegram.org/apps and paste it into T2Drive.
 3. Scan the QR code with Telegram on your phone, or sign in with your phone number.
+
+T2Drive is in beta, and its installer is not signed. If Windows says that it protected your PC, check
+that the file comes from the page above, then choose "More info" and "Run anyway".
 
 The drive is mounted as `T:`. Closing the window keeps it mounted; quit from the tray icon.
 
@@ -38,6 +41,8 @@ The drive is mounted as `T:`. Closing the window keeps it mounted; quit from the
 ## Develop
 
 You need Node 22 or later, Rust (stable, MSVC) and the Microsoft C++ Build Tools with a Windows SDK.
+AnantUI comes from GitHub Packages, which asks for a GitHub token with `read:packages`:
+`npm login --scope=@anantbot-com --registry=https://npm.pkg.github.com`.
 
 ```sh
 npm install
@@ -46,6 +51,7 @@ npm run app              # run the app
 npm run dev              # only the window, with sample data, at http://localhost:5173
 npm test                 # every test, including one with the real rclone
 npm run lint
+npm run licenses         # after changing dependencies
 npm run installer        # target/release/bundle/nsis
 ```
 
@@ -76,6 +82,13 @@ Explorer -> drive letter (WinFsp + rclone) -> WebDAV on 127.0.0.1 -> index, encr
 
 The idea comes from [Tele2Drive](https://github.com/dimzfrantic/Tele2Drive), which is based on
 Xerife TeleDisco by Xerife Tech. T2Drive is a separate implementation and shares no code with them.
-See [THIRD-PARTY.md](THIRD-PARTY.md) for included software.
+
+T2Drive includes WinFsp - Windows File System Proxy, Copyright (C) Bill Zissimopoulos
+(https://github.com/winfsp/winfsp), and rclone. See [THIRD-PARTY.md](THIRD-PARTY.md).
+
+## Licence
+
+Copyright (C) 2026 porhong. T2Drive is free software under the
+[GNU General Public License, version 3](LICENSE). It comes without any warranty.
 
 T2Drive is not made by or connected with Telegram.

@@ -3,6 +3,7 @@ name = "t2drive-core"
 description = "Telegram-backed drive engine: index, encryption, WebDAV bridge and mounting"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [lints]

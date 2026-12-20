@@ -49,11 +49,13 @@
     "active": true,
     "targets": ["nsis"],
     "category": "Utility",
+    "copyright": "Copyright (C) 2026 porhong",
+    "license": "GPL-3.0-only",
     "shortDescription": "Use Telegram as a drive",
     "longDescription": "T2Drive shows your private Telegram storage as a normal Windows drive.",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
     "externalBin": ["binaries/rclone"],
-    "resources": { "resources/winfsp.msi": "winfsp.msi", "../THIRD-PARTY.md": "THIRD-PARTY.md" },
+    "resources": { "resources/winfsp.msi": "winfsp.msi", "../LICENSE": "LICENSE", "../THIRD-PARTY.md": "THIRD-PARTY.md", "../THIRD-PARTY-LICENSES.txt": "THIRD-PARTY-LICENSES.txt" },
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper" },
       "nsis": { "installMode": "currentUser", "installerHooks": "./windows/hooks.nsh" }
