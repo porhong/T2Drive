@@ -2,6 +2,7 @@ import {
   Alert,
   AlertDescription,
   Button,
+  Card,
   Field as UiField,
   FieldContent,
   FieldDescription,
@@ -10,10 +11,23 @@ import {
   FieldLabel,
   FieldTitle,
   Input,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
   Spinner,
   Switch as UiSwitch,
 } from '@anantui/react';
-import { useCallback, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { CircleAlert, Eye, EyeOff } from 'lucide-react';
+import {
+  useCallback,
+  useId,
+  useRef,
+  useState,
+  type ComponentProps,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import { messageOf } from './api';
 
 const UNITS = ['bytes', 'KB', 'MB', 'GB', 'TB', 'PB'];
@@ -55,13 +69,78 @@ export function useAction() {
   return { busy, error, run };
 }
 
+/** Shows that the button it is in is working. The button's text says the same. */
+export function Working({ on }: { on: boolean }) {
+  return on ? <Spinner aria-hidden="true" className="size-4 text-current" /> : null;
+}
+
 export function ErrorText({ children }: { children: string | null | undefined }) {
   return children ? (
     <Alert variant="destructive" className="select-text">
-      <AlertDescription className="col-span-full opacity-100">{children}</AlertDescription>
+      <CircleAlert aria-hidden="true" />
+      <AlertDescription className="opacity-100">{children}</AlertDescription>
     </Alert>
   ) : null;
 }
+
+export function Hint({ className = '', ...props }: ComponentProps<'p'>) {
+  return (
+    <p className={`text-[0.8125rem]/5 text-pretty text-muted-foreground ${className}`} {...props} />
+  );
+}
+
+// ---- Layout ----
+
+type PageProps = {
+  title: string;
+  intro?: ReactNode;
+  children: ReactNode;
+  /** Stays in view below the part that scrolls. */
+  footer?: ReactNode;
+};
+
+export function Page({ title, intro, children, footer }: PageProps) {
+  return (
+    <>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto grid max-w-3xl gap-8 px-8 pt-4 pb-10">
+          <header className="grid gap-1.5">
+            <h1 className="text-2xl/8 font-semibold tracking-[-0.02em] text-heading">{title}</h1>
+            {intro && (
+              <p className="max-w-[64ch] text-sm/5.5 text-pretty text-muted-foreground">{intro}</p>
+            )}
+          </header>
+          {children}
+        </div>
+      </div>
+      {footer && (
+        <div className="border-t bg-card">
+          <div className="mx-auto flex max-w-3xl items-center gap-4 px-8 py-3">{footer}</div>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** A titled card. Its children are rows with lines between them. */
+export function Section({ title, children }: { title: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="grid min-w-0 gap-3">
+      <h2 id={id} className="text-[0.9375rem]/5 font-semibold tracking-[-0.01em] text-heading">
+        {title}
+      </h2>
+      <Card className="gap-0 divide-y overflow-clip py-0 dark:divide-white/8">{children}</Card>
+    </section>
+  );
+}
+
+/** Anything in a section that is not a Row or Switch. */
+export function Block({ children }: { children: ReactNode }) {
+  return <div className="grid gap-5 p-5">{children}</div>;
+}
+
+// ---- Forms ----
 
 type FieldProps = {
   label: string;
@@ -76,25 +155,44 @@ type FieldProps = {
   autoFocus?: boolean;
 };
 
-export function Field({ label, hint, error, ...input }: FieldProps) {
+export function Field({ label, hint, error, type, ...input }: FieldProps) {
   const id = useId();
+  const [visible, setVisible] = useState(false);
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
-  const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined;
+  const props = {
+    id,
+    required: true,
+    spellCheck: false,
+    'aria-invalid': error ? true : undefined,
+    'aria-describedby': [hintId, errorId].filter(Boolean).join(' ') || undefined,
+    ...input,
+  };
   return (
     <UiField data-invalid={error ? true : undefined} className="gap-1.5">
-      <FieldLabel htmlFor={id} className="font-semibold">
-        {label}
-      </FieldLabel>
-      <Input
-        id={id}
-        required
-        spellCheck={false}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy}
-        {...input}
-      />
-      {hint && <FieldDescription id={hintId}>{hint}</FieldDescription>}
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      {type === 'password' ? (
+        <InputGroup>
+          <InputGroupInput type={visible ? 'text' : 'password'} {...props} />
+          <InputGroupAddon align="inline-end">
+            <InputGroupButton
+              size="icon-sm"
+              aria-label={`Show ${label.toLowerCase()}`}
+              aria-pressed={visible}
+              onClick={() => setVisible(!visible)}
+            >
+              {visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+            </InputGroupButton>
+          </InputGroupAddon>
+        </InputGroup>
+      ) : (
+        <Input type={type} {...props} />
+      )}
+      {hint && (
+        <FieldDescription id={hintId} className="text-[0.8125rem]">
+          {hint}
+        </FieldDescription>
+      )}
       {error && <FieldError id={errorId}>{error}</FieldError>}
     </UiField>
   );
@@ -125,12 +223,12 @@ export function Form({ action, busyLabel, submit, done, children, secondary }: F
     }
   };
   return (
-    <form onSubmit={onSubmit}>
-      <FieldGroup className="gap-3.5">{children}</FieldGroup>
+    <form onSubmit={onSubmit} className="grid w-full max-w-sm gap-5">
+      <FieldGroup className="gap-4">{children}</FieldGroup>
       <ErrorText>{error}</ErrorText>
-      <div className="actions">
+      <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={busy}>
-          {busy && <Spinner aria-hidden="true" className="size-4 text-current" />}
+          <Working on={busy} />
           {busy ? busyLabel : action}
         </Button>
         {secondary}
@@ -138,6 +236,10 @@ export function Form({ action, busyLabel, submit, done, children, secondary }: F
     </form>
   );
 }
+
+// ---- Rows ----
+
+const ROW = 'min-h-14 items-center! gap-6 px-5 py-3.5';
 
 type SwitchProps = {
   label: string;
@@ -153,13 +255,15 @@ export function Switch({ label, hint, checked, disabled, onChange }: SwitchProps
     <UiField
       orientation="horizontal"
       data-disabled={disabled ? 'true' : undefined}
-      className="min-h-9 items-center gap-3 has-[[role=switch]:disabled]:cursor-default"
+      className={`${ROW} has-[[role=switch]:disabled]:cursor-default`}
     >
       <FieldContent>
-        <FieldLabel htmlFor={id} className="text-[0.9375rem] font-normal">
-          {label}
-        </FieldLabel>
-        {hint && <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription>}
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        {hint && (
+          <FieldDescription id={`${id}-hint`} className="text-[0.8125rem] text-pretty!">
+            {hint}
+          </FieldDescription>
+        )}
       </FieldContent>
       <UiSwitch
         id={id}
@@ -174,21 +278,14 @@ export function Switch({ label, hint, checked, disabled, onChange }: SwitchProps
 
 export function Row({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
-    <UiField orientation="horizontal" className="min-h-9 items-center gap-3">
+    <UiField orientation="horizontal" className={ROW}>
       <FieldContent>
-        <FieldTitle className="text-[0.9375rem] font-normal">{label}</FieldTitle>
-        {hint && <FieldDescription>{hint}</FieldDescription>}
+        <FieldTitle>{label}</FieldTitle>
+        {hint && (
+          <FieldDescription className="text-[0.8125rem] text-pretty!">{hint}</FieldDescription>
+        )}
       </FieldContent>
-      <div className="flex shrink-0 flex-wrap items-center gap-2">{children}</div>
+      <div className="flex shrink-0 items-center gap-2">{children}</div>
     </UiField>
-  );
-}
-
-export function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="section">
-      <h2>{title}</h2>
-      {children}
-    </section>
   );
 }

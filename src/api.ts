@@ -1,6 +1,7 @@
 // Mirrors the types in crates/core/src/engine.rs.
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 
 export type Qr = { size: number; modules: string };
 
@@ -92,6 +93,14 @@ export const api = {
   logSize: () => invoke<number>('log_size'),
   clearLog: () => invoke<void>('clear_log'),
   erase: (force: boolean) => invoke<void>('erase', { force }),
+};
+
+/** The window itself. Closing it only hides it: see `on_window_event` in src-tauri/src/main.rs. */
+export const appWindow = {
+  isMaximized: () => getCurrentWindow().isMaximized(),
+  minimize: () => void getCurrentWindow().minimize(),
+  toggleMaximize: () => void getCurrentWindow().toggleMaximize(),
+  close: () => void getCurrentWindow().close(),
 };
 
 /** Calls `apply` with the current value, then again whenever `event` fires. */

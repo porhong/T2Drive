@@ -16,7 +16,7 @@ The drive is mounted as `T:`. Closing the window keeps it mounted; quit from the
 
 ## Good to know
 
-- **You choose which channels are on the drive.** The Channels tab lists your private channels.
+- **You choose which channels are on the drive.** The Channels page lists your private channels.
   Channels you leave out stay in Telegram, and come back the way you left them.
 - **Organize in File Explorer.** Make folders inside folders and drag channel folders into them. A
   channel folder stays connected to its channel wherever it is.

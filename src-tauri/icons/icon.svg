@@ -1,18 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- The drive from the window: a faceplate with its letter and a lit status light. -->
-  <defs>
-    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#5f6b78" />
-      <stop offset="0.12" stop-color="#3b444e" />
-      <stop offset="0.85" stop-color="#333b44" />
-      <stop offset="1" stop-color="#22282e" />
-    </linearGradient>
-  </defs>
-  <rect x="72" y="112" width="880" height="800" rx="112" fill="url(#plate)" />
-  <path d="M208 264h424v112H476v400H364V376H208z" fill="#f4f6f8" />
-  <g fill="#f4f6f8">
-    <rect x="620" y="488" width="104" height="104" rx="20" />
-    <rect x="620" y="672" width="104" height="104" rx="20" />
-  </g>
-  <rect x="792" y="672" width="80" height="104" rx="20" fill="#a892ff" />
+  <!-- The drive letter. The green dot is the drive being ready. -->
+  <rect x="64" y="64" width="896" height="896" rx="208" fill="#111a4a" />
+  <path d="M236 256h432v116H510v396H394V372H236z" fill="#ffffff" />
+  <circle cx="724" cy="528" r="62" fill="#ffffff" />
+  <circle cx="724" cy="706" r="62" fill="#7ce5a8" />
 </svg>

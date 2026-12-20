@@ -1,13 +1,76 @@
-@layer theme, base, legacy, components, utilities;
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "@fontsource-variable/inter/opsz.css";
 @import "@anantui/tokens/anant.css";
-@import "./styles.css" layer(legacy);
 @source "../node_modules/@anantui/react/dist";
 
+/*
+ * AnantUI's tokens already follow Column. What changes here: navy buttons, as on column.com, and
+ * darker grays, reds and control outlines where the defaults are hard to read (WCAG AA).
+ *
+ * Each color has one job: navy is an action, blue is something moving, seafoam is ready.
+ */
+:root {
+  color-scheme: light;
+  --heading: #111a4a;
+  --primary: #111a4a;
+  --primary-hover: #1b2d70;
+  --primary-active: #080b32;
+  --muted-foreground: #575a64;
+  --destructive: #a41742;
+  --ring: #4575cd;
+  --control: #858892;
+  --placeholder: #6a6d77;
+  --dot: #cfd0d8;
+  --dot-idle: #c3c5ce;
+  --dot-top: #44b48b;
+  --dot-bottom: #7ea7e9;
+  --route: #1e4199;
+}
+
+.dark {
+  color-scheme: dark;
+  --heading: #f6f6f8;
+  --primary: #3c68c0;
+  --primary-hover: #4272c9;
+  --primary-active: #1e4199;
+  --muted-foreground: #a9acb6;
+  --destructive: #710a29;
+  --destructive-foreground: #f5a2ae;
+  --ring: #7ea7e9;
+  --control: #7c7f88;
+  --placeholder: #a9acb6;
+  --dot: #2c303a;
+  --dot-idle: #3b3e47;
+  --dot-top: #7ce5a8;
+  --dot-bottom: #4575cd;
+  --route: #c4d6f2;
+}
+
 @theme inline {
-  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-  --font-display: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  --color-heading: var(--heading);
+}
+
+body {
+  cursor: default;
+  user-select: none;
+}
+
+* {
+  scrollbar-color: var(--control) transparent;
+  scrollbar-width: thin;
+}
+
+/* Scrolling stops at the end, without the stretch and bounce of a web page. */
+html,
+body,
+.overflow-auto,
+.overflow-y-auto {
+  overscroll-behavior: none;
+}
+
+#root {
+  isolation: isolate;
 }
 
 /* The security policy blocks Base UI's own version of this rule. */
@@ -18,119 +81,79 @@
   display: none;
 }
 
-#root {
-  isolation: isolate;
+/* Password fields have their own button for this. */
+::-ms-reveal {
+  display: none;
 }
 
-html {
-  -webkit-font-smoothing: auto;
-  text-rendering: auto;
-}
+/* ---- Where AnantUI sets a color directly ---- */
 
-body {
-  letter-spacing: normal;
-  font-feature-settings: normal;
-}
-
-:root,
-.dark {
-  --background: var(--desk);
-  --foreground: var(--ink);
-  --card: var(--sheet);
-  --card-foreground: var(--ink);
-  --popover: var(--sheet);
-  --popover-foreground: var(--ink);
-
-  --primary: var(--signal);
-  --primary-foreground: var(--on-signal);
-  --primary-hover: color-mix(in oklab, var(--signal), var(--ink) 18%);
-  --primary-active: color-mix(in oklab, var(--signal), var(--ink) 28%);
-
-  --secondary: var(--desk);
-  --secondary-foreground: var(--ink);
-  --muted: color-mix(in oklab, var(--desk), var(--edge) 35%);
-  --muted-foreground: var(--soft-ink);
-  --accent: color-mix(in oklab, var(--sheet), var(--signal) 14%);
-  --accent-foreground: var(--ink);
-  --navy: color-mix(in oklab, var(--signal), #000000 45%);
-  --navy-foreground: #ffffff;
-
-  --info: var(--signal);
-  --info-foreground: var(--on-signal);
-
-  --border: var(--edge);
-  --input: var(--edge);
-  --ring: var(--signal);
-
-  --chart-1: var(--signal);
-  --chart-3: color-mix(in oklab, var(--signal), var(--ink) 25%);
-  --chart-5: color-mix(in oklab, var(--signal), var(--sheet) 35%);
-
-  --sidebar: var(--desk);
-  --sidebar-foreground: var(--ink);
-  --sidebar-primary: var(--signal);
-  --sidebar-primary-foreground: var(--on-signal);
-  --sidebar-accent: color-mix(in oklab, var(--desk), var(--signal) 14%);
-  --sidebar-accent-foreground: var(--ink);
-  --sidebar-border: var(--edge);
-  --sidebar-ring: var(--signal);
-}
-
-:root {
-  --destructive: var(--alert);
-  --destructive-foreground: #ffffff;
-}
-
-.dark {
-  --destructive: #6e1710;
-  --destructive-foreground: var(--alert);
-}
-
-/* Keep T2Drive purple and >= 4.5:1 contrast where AnantUI hardcodes colors. */
-.bg-primary.text-white {
-  color: var(--primary-foreground);
-}
-
-.dark .text-primary {
-  color: var(--primary);
-}
-
-.dark [data-slot="field-error"] {
-  color: var(--destructive-foreground);
-}
-
-[data-slot="checkbox"][data-checked],
-[data-slot="checkbox"][data-indeterminate] {
-  background-color: var(--primary);
-  color: var(--primary-foreground);
-}
-
-.dark [data-slot="switch-thumb"][data-checked] {
-  background-color: var(--primary-foreground);
+/* One clear focus outline. Text fields keep theirs, which follows the field's edge. */
+:focus-visible:not([data-slot="input"], [data-slot="input-group-control"], [role="option"]) {
+  --tw-ring-shadow: 0 0 #0000;
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 [data-slot="input"],
-[data-slot="textarea"],
-[data-slot="input-group"] {
+[data-slot="input-group-control"] {
   color: var(--foreground);
   user-select: text;
 }
-
+[data-slot="input"]::placeholder,
+[data-slot="input-group-control"]::placeholder {
+  color: var(--placeholder);
+}
 [data-slot="input"]:focus-visible,
-[data-slot="textarea"]:focus-visible,
-[data-slot="input-group"]:has([data-slot="input-group-control"]:focus-visible) {
-  --input-ring-color: color-mix(in oklab, var(--ring) 25%, transparent);
+[data-slot="input-group"]:has(:focus-visible) {
+  --input-border-color: var(--ring);
 }
 
-[data-slot="input"]::selection,
-[data-slot="textarea"]::selection {
-  background-color: color-mix(in oklch, var(--ring) 30%, transparent);
+[data-slot="checkbox"]:not([data-checked], [data-indeterminate]) {
+  box-shadow: inset 0 0 0 1px var(--control);
+}
+[data-slot="switch"]:not([data-checked]) {
+  background-color: var(--control);
 }
 
-[data-slot="tabs-trigger"]:not([data-active]) {
-  color: var(--muted-foreground);
+.dark .text-primary {
+  color: var(--ring);
 }
 
-[data-slot="alert-title"] {
-  letter-spacing: normal;
+/* ---- The halftone drive letter ---- */
+
+.halftone-live {
+  clip-path: inset(100% 0 0);
+  transition: clip-path 700ms var(--ease-out-quint);
+}
+[data-state="mounting"] > .halftone-live {
+  clip-path: inset(62% 0 0);
+  animation: halftone-wait 1.4s ease-in-out infinite alternate;
+}
+[data-state="mounted"] > .halftone-live {
+  clip-path: inset(0);
+}
+
+/* A wave along the route, towards the drive or away from it. */
+.halftone-route > circle {
+  fill: var(--route);
+  opacity: 0.3;
+  animation: halftone-move 1.6s linear infinite;
+}
+
+@keyframes halftone-wait {
+  to {
+    opacity: 0.45;
+  }
+}
+
+@keyframes halftone-move {
+  0%,
+  45%,
+  100% {
+    opacity: 0.3;
+  }
+  15% {
+    opacity: 1;
+  }
 }

@@ -7,11 +7,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
-  Spinner,
 } from '@anantui/react';
 import { useState } from 'react';
 import { api } from './api';
-import { ErrorText, Row, useAction } from './ui';
+import { ErrorText, Hint, Row, useAction, Working } from './ui';
 
 /** Returns T2Drive to how it was when first installed, after asking. */
 export function ClearData({ uploading, quiet }: { uploading: boolean; quiet?: boolean }) {
@@ -22,11 +21,9 @@ export function ClearData({ uploading, quiet }: { uploading: boolean; quiet?: bo
   return (
     <>
       {quiet ? (
-        <div className="actions">
-          <Button variant="ghost" onClick={ask}>
-            Clear all app data
-          </Button>
-        </div>
+        <Button variant="ghost" className="-ml-4 self-start" onClick={ask}>
+          Clear all app data
+        </Button>
       ) : (
         <Row label="All app data" hint="Signs you out and makes T2Drive like new on this computer.">
           <Button variant="destructive" onClick={ask}>
@@ -54,7 +51,7 @@ export function ClearData({ uploading, quiet }: { uploading: boolean; quiet?: bo
           </p>
           <ErrorText>{error}</ErrorText>
           {error && <p className="text-sm">Clearing now loses anything that is not in Telegram yet.</p>}
-          {uploading && <p className="hint">Wait for uploads to finish first.</p>}
+          {uploading && <Hint>Wait for uploads to finish first.</Hint>}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy} autoFocus>
               Keep my data
@@ -64,11 +61,12 @@ export function ClearData({ uploading, quiet }: { uploading: boolean; quiet?: bo
               disabled={busy || uploading}
               onClick={async () => {
                 if (await run(() => api.erase(error !== null))) {
+                  localStorage.clear();
                   setAsking(false);
                 }
               }}
             >
-              {busy && <Spinner aria-hidden="true" className="size-4 text-current" />}
+              <Working on={busy} />
               {busy ? 'Clearing' : error ? 'Clear and lose changes' : 'Clear all app data'}
             </Button>
           </AlertDialogFooter>

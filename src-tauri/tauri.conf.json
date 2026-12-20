@@ -13,11 +13,12 @@
       {
         "label": "main",
         "title": "T2Drive",
-        "width": 860,
+        "width": 940,
         "height": 680,
-        "minWidth": 640,
+        "minWidth": 720,
         "minHeight": 520,
         "center": true,
+        "decorations": false,
         "visible": false
       }
     ],
