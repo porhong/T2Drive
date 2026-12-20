@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0-beta.1 - 2026-12-20
+## 0.3.0-beta.1 - 2026-12-21
 
 The first public release. T2Drive shows your private Telegram storage as a normal Windows drive.
 
